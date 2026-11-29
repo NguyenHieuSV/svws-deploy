@@ -67,24 +67,32 @@ def _ten_mst(t: str) -> list[tuple[str, str, bool]]:
 def link_tra_cuu(noi_dung: str) -> str | None:
     """Link tra cứu / tải PDF: ưu tiên URL có chữ tra cứu / hóa đơn / invoice, bỏ link quảng cáo và link chỉ là trang chủ."""
     urls = re.findall(r"https?://[^\s<>\"')\]]+", noi_dung or "")
-    uu, con = [], []
+    uu, con, trang_chu = [], [], []
     for u in urls:
         u = u.rstrip(".,;")
         low = u.lower()
         if any(b in low for b in _LINK_BO):
             continue
         duoi = re.sub(r"^https?://[^/]+", "", u)
-        if duoi.strip("/") == "":                      # chỉ trang chủ (https://easyinvoice.vn/) → không phải link tra cứu
+        if duoi.strip("/") == "":                      # chỉ trang chủ (https://easyinvoice.vn/) → không phải link tra cứu …
+            if _MIEN_TRA_CUU.match(low):               # … trừ khi cả tên miền là cổng tra cứu (https://hoadon.petrolimex.com.vn)
+                trang_chu.append(u)
             continue
         (uu if _LINK_UU_TIEN.search(u) else con).append(u)
-    for u in uu + con:
+    for u in uu + con + trang_chu:
         return u[:300]
     return None
 
 
+# Tên miền dành riêng cho tra cứu hóa đơn (hoadon.<…>, tracuu<…>.<…>, hddt.<…>) — trang chủ của nó vẫn là nơi nhập mã tra cứu.
+_MIEN_TRA_CUU = re.compile(r"^https?://(?:hoadon|tracuu[a-z0-9\-]*|tra-cuu[a-z0-9\-]*|hddt)\.")
+# Thư báo phát hành không ghi MST cạnh tên (Petrolimex): «… đơn vị CÔNG TY TNHH MTV PETROLIMEX ĐỒNG NAI đã phát hành …»
+_RE_DON_VI_PH = re.compile(r"đơn\s+vị\s+((?:CÔNG TY|CTY|DOANH NGHIỆP|CHI NHÁNH|HỢP TÁC XÃ|HỘ KINH DOANH)[^\n,;:]{3,150}?)\s+đã\s+phát\s+hành", re.I)
+
+
 def doc_nhan(tieu_de: str, noi_dung: str) -> dict | None:
     """→ {ncc_ten, ncc_mst, nguoi_mua, nguoi_mua_mst, ky_hieu, so_hoa_don, ngay, so_tien, tien_thue, tien_truoc_thue,
-    thue_suat, ma_cqt, ma_tra_cuu, link_tra_cuu, mo_ta, du}. None khi thư không có nhãn nào quen (không phải thư cổng HĐĐT)."""
+    thue_suat, ma_cqt, ma_tra_cuu, link_tra_cuu, mo_ta, du, thong_bao}. None khi thư không có nhãn nào quen (không phải thư cổng HĐĐT)."""
     goc = f"{tieu_de or ''}\n{noi_dung or ''}"
     t = kd(goc)
     ky_hieu = _bat(t, r"ky hieu(?:\s*mau so)?(?:\s*hoa don)?\s*[:：]\s*([a-z0-9]{5,12})\b")
@@ -105,13 +113,18 @@ def doc_nhan(tieu_de: str, noi_dung: str) -> dict | None:
     ma_cqt = _bat(t, r"ma (?:cua )?co quan thue\s*[:：]?\s*([a-z0-9]{16,40})\b")
     ma_tc = _bat(t, r"ma tra cuu\s*[:：]?\s*([a-z0-9_\-]{6,30})\b")
     if ma_tc:                                    # `t` đã hạ chữ thường → lấy lại đúng chữ hoa/thường trong thư gốc (mã dùng để tải file)
-        m_goc = re.search(r"(?<![A-Za-z0-9_\-])" + re.escape(ma_tc) + r"(?![A-Za-z0-9_\-])", goc, re.I)
+        # mã Petrolimex có dấu «*» ở cuối («FTRYMDQ9F*») → giữ nguyên như thư ghi để kế toán chép vào cổng tra cứu
+        m_goc = re.search(r"(?<![A-Za-z0-9_\-])" + re.escape(ma_tc) + r"\*?(?![A-Za-z0-9_\-])", goc, re.I)
         ma_tc = m_goc.group(0) if m_goc else ma_tc.upper()
     cap = _ten_mst(goc)
     ban = next(((ten, mst) for ten, mst, mua in cap if not mua), None)
     mua = next(((ten, mst) for ten, mst, mua in cap if mua), None)
     if ban is None and mua is None and not ky_hieu and not ma_tc and not ma_cqt:
         return None                                            # không có dấu hiệu thư cổng HĐĐT
+    if ban is None:
+        m_dv = _RE_DON_VI_PH.search(unicodedata.normalize("NFC", goc))
+        if m_dv:
+            ban = (" ".join(m_dv.group(1).split()), None)
     if tong is None and truoc is not None and thue is not None:
         tong = truoc + thue
     if truoc is None and tong is not None and thue is not None and tong >= thue:
@@ -125,7 +138,11 @@ def doc_nhan(tieu_de: str, noi_dung: str) -> dict | None:
             "so_tien": tong, "tien_thue": thue, "tien_truoc_thue": truoc, "thue_suat": thue_suat,
             "ma_cqt": ma_cqt.upper() if ma_cqt else None, "ma_tra_cuu": ma_tc or None,
             "link_tra_cuu": link_tra_cuu(noi_dung), "mo_ta": mo_ta,
-            "du": bool(so_hd and tong)}
+            "du": bool(so_hd and tong),
+            # thư CHỈ báo phát hành (số + ký hiệu + mã tra cứu, cả thư không có con số tiền nào — vd Petrolimex): nhãn đã là tất cả
+            # những gì thư có → nơi gọi khỏi nhờ AI; tiền lấy từ file tải ở cổng tra cứu.
+            "thong_bao": bool(so_hd and ky_hieu and ma_tc and tong is None and truoc is None and thue is None
+                              and not re.search(r"\d{1,3}(?:[.,]\d{3})+|\bvnd\b", t))}
 
 
 def bo_mst_lam_tien(info: dict, noi_dung: str) -> dict:
