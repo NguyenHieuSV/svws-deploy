@@ -227,3 +227,17 @@ def test_dang_ky_gan_ho_so_co_san_va_tu_choi(db):
     la = next(x for x in ds["cho_duyet"] if x["email"] == "la@x.vn")
     r = cc.tu_choi_dang_ky(la["id"], cc.TuChoiDangKyVao(ly_do="Không phải nhân viên"), db, nd=ceo)
     assert r["trang_thai"] == "TU_CHOI" and db.query(m.NguoiDung).filter_by(email="la@x.vn").count() == 0
+
+
+def test_tu_choi_anh_qua_30_phut(db):
+    an = db.get(m.NguoiDung, 1)
+    with pytest.raises(HTTPException) as e:                              # 31 phút → từ chối, không tạo phiên
+        _bd(db, 1, an, tuoi="1860")
+    assert e.value.status_code == 400 and "30 phút" in e.value.detail
+    assert db.query(m.ChamCongAnh).count() == 0
+    r = _bd(db, 1, an, tuoi="1700")                                      # 28 phút (sóng yếu) → nhận + cảnh báo
+    assert any("chụp trước khi gửi 28 phút" in c for c in r["canh_bao"])
+    with pytest.raises(HTTPException):                                   # kết thúc bằng ảnh cũ → từ chối, phiên vẫn mở
+        _kt(db, r["id"], an, tuoi="3600")
+    assert db.get(m.ChamCongAnh, r["id"]).ket_thuc_luc is None
+    assert _kt(db, r["id"], an, tuoi="10")["ket_thuc_luc"] is not None

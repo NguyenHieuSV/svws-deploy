@@ -5,7 +5,8 @@ Nhân viên đăng nhập bằng tài khoản svws-app (KHÔNG cần tài khoả
 CEO / Admin giao), chụp ảnh lúc BẮT ĐẦU và KẾT THÚC từng phiên làm việc.
   • Giờ do MÁY CHỦ chốt (giờ VN) ngay khi nhận ảnh — đổi đồng hồ điện thoại không đổi được giờ công.
   • Ảnh được đóng dấu giờ + họ tên + tên việc PHÍA MÁY CHỦ (app/dong_dau_anh.py), lưu kho tệp luu_tru (B2/R2).
-  • Kèm GPS nếu điện thoại cho phép; «tuổi ảnh» (lúc gửi − lúc chụp, theo chính điện thoại) để phát hiện ảnh cũ.
+  • Kèm GPS nếu điện thoại cho phép; «tuổi ảnh» (lúc gửi − lúc chụp, theo chính điện thoại): quá 5 phút → cảnh báo,
+    quá 30 phút → TỪ CHỐI (chỉ nhận ảnh chụp trực tiếp; 30' chừa cho công trường sóng yếu).
   • Mỗi người chỉ 1 phiên đang mở; một việc làm nhiều ngày = nhiều phiên.
 Quyền:
   • Mọi tài khoản có hồ sơ nhân viên: chấm công cho việc của CHÍNH MÌNH, xem ảnh của mình.
@@ -42,6 +43,7 @@ router = APIRouter(prefix="/cham-cong-anh", tags=["cham_cong_anh"])
 MODULE = "nhan_su"
 ANH_TOI_DA = 15 * 1024 * 1024
 TUOI_ANH_CANH_BAO = 300          # giây: ảnh chụp trước lúc gửi quá 5 phút → cảnh báo «không chụp tức thời»
+TUOI_ANH_TOI_DA = 1800           # giây: quá 30 phút → TỪ CHỐI (anh Hiếu 29/11/2026: chừa 30' cho công trường sóng yếu)
 GPS_KEM = 200                    # mét
 
 
@@ -91,6 +93,16 @@ def _tuoi(v):
         return int(v) if v not in (None, "") else None
     except (TypeError, ValueError):
         return None
+
+
+def _kiem_tuoi_anh(v) -> int | None:
+    """Ảnh phải chụp trong vòng 30 phút trước lúc gửi (theo chính điện thoại: lúc gửi − lúc chụp), quá thì từ chối."""
+    t = _tuoi(v)
+    if t is not None and t > TUOI_ANH_TOI_DA:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"Ảnh chụp cách đây {round(t / 60)} phút — chỉ nhận ảnh chụp trực tiếp trong vòng "
+                            f"{TUOI_ANH_TOI_DA // 60} phút. Chụp lại ảnh mới.")
+    return t
 
 
 async def _doc_anh(anh: UploadFile) -> bytes:
@@ -261,12 +273,13 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     if mo is not None:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             f"Bạn đang làm «{mo.ten_cong_viec}» từ {mo.bat_dau_luc:%H:%M %d/%m} — chụp ảnh KẾT THÚC việc đó trước")
+    tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
     anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps)
     r = ChamCongAnh(giao_viec_id=g.id, nhan_vien_id=nv.id, ten_cong_viec=g.ten_cong_viec, ma_du_an=g.ma_du_an,
                     bat_dau_luc=luc, anh_bat_dau="", bd_vi_do=gps[0], bd_kinh_do=gps[1], bd_sai_so=gps[2],
-                    bd_tuoi_anh=_tuoi(tuoi_anh), ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=luc)
+                    bd_tuoi_anh=tuoi, ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=luc)
     db.add(r); db.flush()
     r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None})
@@ -286,10 +299,11 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc của bạn")
     if r.ket_thuc_luc is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Phiên này đã kết thúc lúc {r.ket_thuc_luc:%H:%M %d/%m}")
+    tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
     anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps)
-    r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], _tuoi(tuoi_anh)
+    r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], tuoi
     r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     gc = (ghi_chu or "").strip()[:1000]
     if gc:

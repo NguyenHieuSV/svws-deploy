@@ -257,6 +257,7 @@ async function thuNho(file){
 $("cam").addEventListener("change",async()=>{
   const f=$("cam").files[0];$("cam").value="";const p=S.pick;S.pick=null;if(!f||!p)return;
   const tuoi=f.lastModified?Math.max(0,Math.round((Date.now()-f.lastModified)/1000)):"";
+  if(tuoi!==""&&tuoi>1800){toast("Ảnh chụp cách đây "+Math.round(tuoi/60)+" phút — chỉ nhận ảnh chụp trực tiếp trong vòng 30 phút. Chụp lại ảnh mới.");return;}
   busy("Đang lấy vị trí và gửi ảnh…");
   try{
     const [blob,c]=await Promise.all([thuNho(f),gps()]);
