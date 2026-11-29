@@ -1424,6 +1424,20 @@ def quet_hoa_don_mua_email_nen_xem(viec_id: int, db: Session = Depends(get_db), 
     return hqn.to_dict(v)
 
 
+def _hdc_tieu_de_la_hd(tieu_de, noi_dung="") -> bool:
+    """Thư là THƯ HÓA ĐƠN xét theo tiêu đề: có chữ «hóa đơn» / «invoice»; hoặc thư «Thông báo phát hành <tên công ty>» mà thân có
+    đủ nhãn số hóa đơn + ký hiệu / mã tra cứu. Petrolimex (Petrolimex@Petrolimex.com.vn, 29/11/2026) gửi đúng dạng sau: tiêu đề
+    không có chữ «hóa đơn», thân ghi «đã phát hành $invName điện tử» → trước đây 15 thư tháng 10–11 bị bỏ qua."""
+    from ..hddt_doc_nhan import kd as _kd, doc_nhan as _dn
+    t = _kd(tieu_de or "")
+    if "hoa don" in t or "invoice" in t:
+        return True
+    if "phat hanh" in t:
+        n = _dn(tieu_de or "", noi_dung or "") or {}
+        return bool(n.get("so_hoa_don") and (n.get("ky_hieu") or n.get("ma_tra_cuu")))
+    return False
+
+
 def _hdc_vi_sao_chua_doc(thu: dict, tin_cay, them_email, mien_cty: str) -> list[str]:
     """Vì sao luồng quét hóa đơn mua KHÔNG đọc thư này — soi đúng các bước lọc của `_imap_lay_thu` + `hdc_quet_lo`
     (đổi bước lọc ở đó thì đổi cả ở đây). [] = thư đủ điều kiện, lượt quét có mốc ngày bao trùm thư sẽ đọc."""
@@ -1438,8 +1452,9 @@ def _hdc_vi_sao_chua_doc(thu: dict, tin_cay, them_email, mien_cty: str) -> list[
         ra.append("thư mang nhãn thư tự động (" + " · ".join(thu["tu_dong"]) + ") — luồng quét bỏ qua loại thư này")
     if mien_cty and nguoi.endswith("@" + mien_cty) and not any(x in kd for x in ("fw:", "fwd:", "chuyen tiep")):
         ra.append("thư do chính công ty gửi (không phải thư chuyển tiếp) — coi là hóa đơn bán, không phải hóa đơn mua")
-    elif not (nguoi in tin_cay or nguoi in them_email or "hoa don" in kd or "invoice" in kd):
-        ra.append("người gửi chưa có trong hồ sơ NCC / danh bạ và tiêu đề không có chữ «hóa đơn» / «invoice»")
+    elif not (nguoi in tin_cay or nguoi in them_email or _hdc_tieu_de_la_hd(thu.get("tieu_de"), thu.get("noi_dung"))):
+        ra.append("người gửi chưa có trong hồ sơ NCC / danh bạ và tiêu đề không có chữ «hóa đơn» / «invoice» "
+                  "(cũng không phải thư «thông báo phát hành» có số hóa đơn + ký hiệu / mã tra cứu)")
     return ra
 
 
@@ -1610,7 +1625,7 @@ def hdc_quet_lo(db, nd, moc, chan_doan=False, bao_tien_do=None, den_ngay=None) -
         if mien_cty and nguoi.endswith("@" + mien_cty) and not any(x in _kd2(tieu_de) for x in ("fw:", "fwd:", "chuyen tiep")):
             khong_khop += 1                                 # 📤 thư CÔNG TY gửi đi (Bcc về inf@ — hóa đơn BÁN cho khách) → không phải hóa đơn mua
             continue
-        la_hd = "hoa don" in _kd2(tieu_de) or "invoice" in _kd2(tieu_de)
+        la_hd = _hdc_tieu_de_la_hd(tieu_de, m.get("noi_dung") or "")     # có chữ hóa đơn / invoice, hoặc thư «thông báo phát hành» đủ nhãn
         if not (nguoi in tin_cay or nguoi in them_email or la_hd):
             khong_khop += 1
             continue
@@ -1620,7 +1635,7 @@ def hdc_quet_lo(db, nd, moc, chan_doan=False, bao_tien_do=None, den_ngay=None) -
         nhan = _doc_nhan(tieu_de, nd_thu) or {}
         link_tc, ma_tc = (nhan.get("link_tra_cuu") or link_tc), (nhan.get("ma_tra_cuu") or ma_tc)
         nguon_doc = None
-        if nhan.get("du"):
+        if nhan.get("du") or nhan.get("thong_bao"):          # thong_bao: thư chỉ báo phát hành, không có tiền (Petrolimex) → khỏi nhờ AI
             info = {k: nhan.get(k) for k in ("ncc_ten", "nguoi_mua", "so_hoa_don", "ngay", "so_tien",
                                                "tien_truoc_thue", "tien_thue", "mo_ta")}
             nguon_doc = "NHAN"
