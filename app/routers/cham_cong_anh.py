@@ -1,0 +1,580 @@
+"""
+⏱ CHẤM CÔNG THEO TÁC VỤ BẰNG ẢNH (anh Hiếu 29/11/2026, mig 173) — trang điện thoại /cham-cong.
+
+Nhân viên đăng nhập bằng tài khoản svws-app (KHÔNG cần tài khoản Claude), thấy các việc đã được giao (bảng giao_viec,
+CEO / Admin giao), chụp ảnh lúc BẮT ĐẦU và KẾT THÚC từng phiên làm việc.
+  • Giờ do MÁY CHỦ chốt (giờ VN) ngay khi nhận ảnh — đổi đồng hồ điện thoại không đổi được giờ công.
+  • Ảnh được đóng dấu giờ + họ tên + tên việc PHÍA MÁY CHỦ (app/dong_dau_anh.py), lưu kho tệp luu_tru (B2/R2).
+  • Kèm GPS nếu điện thoại cho phép; «tuổi ảnh» (lúc gửi − lúc chụp, theo chính điện thoại) để phát hiện ảnh cũ.
+  • Mỗi người chỉ 1 phiên đang mở; một việc làm nhiều ngày = nhiều phiên.
+Quyền:
+  • Mọi tài khoản có hồ sơ nhân viên: chấm công cho việc của CHÍNH MÌNH, xem ảnh của mình.
+  • Quản lý (CEO / ADMIN hoặc mức DUYET trở lên ở module nhan_su): xem bảng chấm công mọi người, ảnh, xuất Excel.
+  • CEO / ADMIN: hủy một phiên (để nhân viên chụp lại). Giao việc dùng sẵn POST /nhan-su/giao-viec.
+  • NHÂN VIÊN TỰ NHẬP VIỆC (anh Hiếu 29/11/2026): POST /cham-cong-anh/viec tạo dòng giao_viec giao cho CHÍNH MÌNH
+    (nguoi_giao = tài khoản của mình → nhãn «Tự nhập» ở bảng chấm công / Excel). Việc tự nhập dùng chung mọi nơi như việc
+    được giao (báo cáo ngày, % tiến độ…); không nhắn Chat cho chính mình. Xóa được khi CHƯA chấm phiên nào.
+  • NHÂN VIÊN TỰ ĐĂNG KÝ (anh Hiếu 29/11/2026): POST /cham-cong-anh/dang-ky (không cần đăng nhập) — họ tên, EMAIL, mật khẩu,
+    mã NV, chức danh, SĐT → bảng dang_ky_nhan_vien chờ duyệt. CEO / Admin duyệt (chọn vai trò; gắn hồ sơ nhân viên có sẵn
+    hoặc tạo mới) → mới có tài khoản đăng nhập. Mật khẩu chỉ lưu dạng băm bcrypt.
+"""
+import io
+import time as _time
+from datetime import date, datetime, time, timedelta
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+
+from .. import luu_tru
+from ..audit import ghi_audit
+from ..database import get_db
+from ..deps import lay_nguoi_dung_hien_tai, nhan_vien_id_cua
+from ..dong_dau_anh import dong_dau
+from ..models import BaoCaoNgay, ChamCongAnh, DangKyNhanVien, GiaoViec, NguoiDung, NhanVien, VaiTro
+from ..security import bam_mat_khau
+from ..nhac_viec_service import gio_hien_tai
+from ..rbac import THU_BAC, muc_cua
+
+router = APIRouter(prefix="/cham-cong-anh", tags=["cham_cong_anh"])
+MODULE = "nhan_su"
+ANH_TOI_DA = 15 * 1024 * 1024
+TUOI_ANH_CANH_BAO = 300          # giây: ảnh chụp trước lúc gửi quá 5 phút → cảnh báo «không chụp tức thời»
+GPS_KEM = 200                    # mét
+
+
+def _ma_vt(nd) -> str:
+    return (nd.vai_tro.ma if getattr(nd, "vai_tro", None) else "").upper()
+
+
+def _la_quan_ly(db: Session, nd) -> bool:
+    if _ma_vt(nd) in ("CEO", "ADMIN"):
+        return True
+    return THU_BAC.get(muc_cua(db, nd.vai_tro_id, MODULE), 0) >= THU_BAC["DUYET"]
+
+
+def _can_quan_ly(db, nd):
+    if not _la_quan_ly(db, nd):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ quản lý (CEO / Admin / duyệt Nhân sự) xem được bảng chấm công")
+
+
+def _nv_cua(db: Session, nd) -> NhanVien | None:
+    nv_id = nhan_vien_id_cua(db, nd.id)
+    return db.get(NhanVien, nv_id) if nv_id else None
+
+
+def _nv_bat_buoc(db, nd) -> NhanVien:
+    nv = _nv_cua(db, nd)
+    if nv is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Tài khoản chưa gắn hồ sơ nhân viên — báo CEO / Admin gắn trước")
+    return nv
+
+
+def _gps(vi_do, kinh_do, sai_so):
+    try:
+        la, lo = (float(vi_do), float(kinh_do)) if vi_do not in (None, "") and kinh_do not in (None, "") else (None, None)
+    except (TypeError, ValueError):
+        la = lo = None
+    if la is None or not (-90 <= la <= 90 and -180 <= lo <= 180):
+        return None, None, None
+    try:
+        ss = int(round(float(sai_so))) if sai_so not in (None, "") else None
+    except (TypeError, ValueError):
+        ss = None
+    return la, lo, ss
+
+
+def _tuoi(v):
+    try:
+        return int(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def _doc_anh(anh: UploadFile) -> bytes:
+    ct = (anh.content_type or "").lower()
+    if ct and not ct.startswith("image/"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chỉ nhận tệp ảnh")
+    data = await anh.read()
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ảnh trống — chụp lại")
+    if len(data) > ANH_TOI_DA:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ảnh quá 15 MB")
+    return data
+
+
+def _dong_dau(data: bytes, loai: str, luc: datetime, nv: NhanVien, ten_viec: str, gps) -> bytes:
+    dong = [f"{'BẮT ĐẦU' if loai == 'bd' else 'KẾT THÚC'}  {luc:%d/%m/%Y %H:%M:%S} (GMT+7)",
+            f"{nv.ho_ten}{' · ' + nv.ma if nv.ma else ''} — {ten_viec}",
+            "SVWS · giờ máy chủ" + (f" · GPS {gps[0]:.5f}, {gps[1]:.5f}" + (f" ±{gps[2]} m" if gps[2] is not None else "")
+                                    if gps[0] is not None else " · không có GPS")]
+    try:
+        return dong_dau(data, dong, (255, 122, 122) if loai == "bd" else (111, 216, 246))
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+
+
+def _canh_bao(r: ChamCongAnh) -> list[str]:
+    cb = []
+    for nhan, tuoi, la, ss in (("bắt đầu", r.bd_tuoi_anh, r.bd_vi_do, r.bd_sai_so),
+                               ("kết thúc", r.kt_tuoi_anh, r.kt_vi_do, r.kt_sai_so)):
+        if nhan == "kết thúc" and r.ket_thuc_luc is None:
+            continue
+        if tuoi is not None and tuoi > TUOI_ANH_CANH_BAO:
+            cb.append(f"Ảnh {nhan} chụp trước khi gửi {round(tuoi / 60)} phút")
+        if la is None:
+            cb.append(f"Không có GPS lúc {nhan}")
+        elif ss is not None and ss > GPS_KEM:
+            cb.append(f"GPS lúc {nhan} kém chính xác (±{ss} m)")
+    return cb
+
+
+def _phut(r: ChamCongAnh):
+    return round((r.ket_thuc_luc - r.bat_dau_luc).total_seconds() / 60) if r.ket_thuc_luc else None
+
+
+def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False) -> dict:
+    gps = lambda la, lo, ss: {"vi_do": la, "kinh_do": lo, "sai_so": ss} if la is not None else None
+    return {"id": r.id, "giao_viec_id": r.giao_viec_id, "nhan_vien_id": r.nhan_vien_id, "ho_ten": ho_ten, "ma_nv": ma_nv,
+            "ten_cong_viec": r.ten_cong_viec, "ma_du_an": r.ma_du_an,
+            "bat_dau_luc": r.bat_dau_luc.isoformat(timespec="seconds"),
+            "ket_thuc_luc": r.ket_thuc_luc.isoformat(timespec="seconds") if r.ket_thuc_luc else None,
+            "so_phut": _phut(r), "gps_bat_dau": gps(r.bd_vi_do, r.bd_kinh_do, r.bd_sai_so),
+            "gps_ket_thuc": gps(r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so),
+            "co_anh_ket_thuc": bool(r.anh_ket_thuc), "canh_bao": _canh_bao(r), "ghi_chu": r.ghi_chu, "tu_nhap": bool(tu_nhap)}
+
+
+@router.get("/gio")
+def gio_may_chu():
+    """Đồng hồ trên trang lấy theo máy chủ (không theo điện thoại)."""
+    return {"epoch_ms": int(_time.time() * 1000), "gio_vn": gio_hien_tai().isoformat(timespec="seconds")}
+
+
+@router.get("/cua-toi")
+def cua_toi(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Việc được giao còn mở + phiên đang mở + 20 phiên gần nhất của chính mình."""
+    nv = _nv_cua(db, nd)
+    out = {"email": nd.email, "quan_ly": _la_quan_ly(db, nd), "giao_viec": _ma_vt(nd) in ("CEO", "ADMIN"),
+           "nhan_vien": None, "viec": [], "dang_mo": None, "gan_day": []}
+    if nv is None:
+        return out
+    out["nhan_vien"] = {"id": nv.id, "ho_ten": nv.ho_ten, "ma": nv.ma}
+    hom_nay = gio_hien_tai().date()
+    gv = (db.query(GiaoViec).filter(GiaoViec.nhan_vien_id == nv.id, GiaoViec.hoan_thanh_luc.is_(None),
+                                    (GiaoViec.ket_thuc.is_(None)) | (GiaoViec.ket_thuc >= hom_nay - timedelta(days=30)))
+          .order_by(GiaoViec.id.desc()).limit(60).all())
+    tong = dict(db.query(ChamCongAnh.giao_viec_id, func.count(ChamCongAnh.id))
+                .filter(ChamCongAnh.nhan_vien_id == nv.id).group_by(ChamCongAnh.giao_viec_id).all())
+    phien = db.query(ChamCongAnh).filter(ChamCongAnh.nhan_vien_id == nv.id).order_by(ChamCongAnh.bat_dau_luc.desc())
+    phut = {}
+    for r in phien.filter(ChamCongAnh.ket_thuc_luc.isnot(None)).all():
+        phut[r.giao_viec_id] = phut.get(r.giao_viec_id, 0) + (_phut(r) or 0)
+    tu = {g.id for g in gv if g.nguoi_giao == nd.id}
+    out["viec"] = [{"id": g.id, "ten_cong_viec": g.ten_cong_viec, "ma_du_an": g.ma_du_an, "tu_nhap": g.id in tu,
+                    "bat_dau": str(g.bat_dau) if g.bat_dau else None, "ket_thuc": str(g.ket_thuc) if g.ket_thuc else None,
+                    "so_phien": tong.get(g.id, 0), "tong_phut": phut.get(g.id, 0)} for g in gv]
+    mo = phien.filter(ChamCongAnh.ket_thuc_luc.is_(None)).first()
+    tu_all = _tu_nhap_map(db, [r.giao_viec_id for r in phien.limit(20).all()] + ([mo.giao_viec_id] if mo else []))
+    out["dang_mo"] = _ra(mo, nv.ho_ten, nv.ma, tu_all.get(mo.giao_viec_id) == nd.id) if mo else None
+    out["gan_day"] = [_ra(r, nv.ho_ten, nv.ma, tu_all.get(r.giao_viec_id) == nd.id) for r in phien.limit(20).all()]
+    return out
+
+
+def _tu_nhap_map(db, ids) -> dict:
+    """{giao_viec_id: nguoi_giao} — so với nguoi_dung_id của người làm để biết việc «Tự nhập»."""
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    return dict(db.query(GiaoViec.id, GiaoViec.nguoi_giao).filter(GiaoViec.id.in_(ids)).all())
+
+
+class ViecTuNhapVao(BaseModel):
+    ten_cong_viec: str
+    ma_du_an: str | None = None
+    bat_dau: str | None = None
+    ket_thuc: str | None = None
+    ghi_chu: str | None = None
+
+
+VIEC_TU_NHAP_MO_TOI_DA = 30
+
+
+@router.post("/viec", status_code=201)
+def tu_nhap_viec(data: ViecTuNhapVao, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Nhân viên tự thêm việc mình làm (không cần CEO giao) — ghi vào giao_viec, người giao = chính mình."""
+    nv = _nv_bat_buoc(db, nd)
+    ten = (data.ten_cong_viec or "").strip()[:250]
+    if not ten:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập tên công việc")
+    try:
+        bd = date.fromisoformat(data.bat_dau) if (data.bat_dau or "").strip() else gio_hien_tai().date()
+        kt = date.fromisoformat(data.ket_thuc) if (data.ket_thuc or "").strip() else None
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ngày không hợp lệ (YYYY-MM-DD)")
+    if kt and kt < bd:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "«Đến ngày» phải sau hoặc cùng «Từ ngày»")
+    so_mo = (db.query(func.count(GiaoViec.id))
+             .filter(GiaoViec.nhan_vien_id == nv.id, GiaoViec.nguoi_giao == nd.id, GiaoViec.hoan_thanh_luc.is_(None)).scalar() or 0)
+    if so_mo >= VIEC_TU_NHAP_MO_TOI_DA:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"Bạn đã có {so_mo} việc tự nhập chưa xong — xóa bớt việc không dùng trước khi thêm")
+    luc = gio_hien_tai()
+    g = GiaoViec(nhan_vien_id=nv.id, email=(nd.email or "").lower() or None, ten_cong_viec=ten, bat_dau=bd, ket_thuc=kt,
+                 ma_du_an=(data.ma_du_an or "").strip().upper()[:40] or None, nguoi_giao=nd.id, tao_luc=luc)
+    db.add(g); db.flush()
+    ghi_audit(db, nd.id, "TAO", "giao_viec", g.id, moi={"nv": nv.id, "ten": ten, "tu_nhap": True,
+                                                         "bat_dau": str(bd), "ket_thuc": str(kt)})
+    db.commit()
+    return {"id": g.id, "ten_cong_viec": g.ten_cong_viec, "ma_du_an": g.ma_du_an, "tu_nhap": True,
+            "bat_dau": str(bd), "ket_thuc": str(kt) if kt else None, "so_phien": 0, "tong_phut": 0}
+
+
+@router.delete("/viec/{gv_id}")
+def xoa_viec_tu_nhap(gv_id: int, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Xóa việc MÌNH tự nhập khi chưa chấm phiên nào (nhập nhầm). Việc CEO giao thì chỉ CEO / Admin xóa ở app chính."""
+    nv = _nv_bat_buoc(db, nd)
+    g = db.get(GiaoViec, gv_id)
+    if g is None or g.nhan_vien_id != nv.id or g.nguoi_giao != nd.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy việc tự nhập của bạn")
+    if db.query(ChamCongAnh.id).filter(ChamCongAnh.giao_viec_id == g.id).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Việc đã có giờ chấm công — không xóa được (báo quản lý nếu cần)")
+    for r in db.query(BaoCaoNgay).filter(BaoCaoNgay.giao_viec_id == g.id).all():
+        r.giao_viec_id = None
+    ghi_audit(db, nd.id, "XOA", "giao_viec", g.id, cu={"nv": g.nhan_vien_id, "ten": g.ten_cong_viec, "tu_nhap": True})
+    db.delete(g); db.commit()
+    return {"ok": True}
+
+
+@router.post("/bat-dau", status_code=201)
+async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
+                  tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
+                  sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                  db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    luc = gio_hien_tai().replace(microsecond=0)            # chốt giờ MÁY CHỦ ngay khi nhận ảnh
+    nv = _nv_bat_buoc(db, nd)
+    g = db.get(GiaoViec, giao_viec_id)
+    if g is None or g.nhan_vien_id != nv.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy việc này trong danh sách giao cho bạn")
+    mo = db.query(ChamCongAnh).filter(ChamCongAnh.nhan_vien_id == nv.id, ChamCongAnh.ket_thuc_luc.is_(None)).first()
+    if mo is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"Bạn đang làm «{mo.ten_cong_viec}» từ {mo.bat_dau_luc:%H:%M %d/%m} — chụp ảnh KẾT THÚC việc đó trước")
+    data = await _doc_anh(anh)
+    gps = _gps(vi_do, kinh_do, sai_so)
+    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps)
+    r = ChamCongAnh(giao_viec_id=g.id, nhan_vien_id=nv.id, ten_cong_viec=g.ten_cong_viec, ma_du_an=g.ma_du_an,
+                    bat_dau_luc=luc, anh_bat_dau="", bd_vi_do=gps[0], bd_kinh_do=gps[1], bd_sai_so=gps[2],
+                    bd_tuoi_anh=_tuoi(tuoi_anh), ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=luc)
+    db.add(r); db.flush()
+    r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
+    ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None})
+    db.commit()
+    return _ra(r, nv.ho_ten, nv.ma, g.nguoi_giao == nd.id)
+
+
+@router.post("/{cc_id}/ket-thuc")
+async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
+                   tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
+                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                   db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    luc = gio_hien_tai().replace(microsecond=0)
+    nv = _nv_bat_buoc(db, nd)
+    r = db.get(ChamCongAnh, cc_id)
+    if r is None or r.nhan_vien_id != nv.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc của bạn")
+    if r.ket_thuc_luc is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Phiên này đã kết thúc lúc {r.ket_thuc_luc:%H:%M %d/%m}")
+    data = await _doc_anh(anh)
+    gps = _gps(vi_do, kinh_do, sai_so)
+    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps)
+    r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], _tuoi(tuoi_anh)
+    r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
+    gc = (ghi_chu or "").strip()[:1000]
+    if gc:
+        r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
+    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r)})
+    db.commit()
+    return _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id)
+
+
+@router.get("/{cc_id}/anh/{loai}")
+def xem_anh(cc_id: int, loai: str, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """loai = bat-dau | ket-thuc. Người chấm công hoặc quản lý mới xem được."""
+    r = db.get(ChamCongAnh, cc_id)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc")
+    if r.nhan_vien_id != nhan_vien_id_cua(db, nd.id) and not _la_quan_ly(db, nd):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Không có quyền xem ảnh này")
+    ref = {"bat-dau": r.anh_bat_dau, "ket-thuc": r.anh_ket_thuc}.get(loai)
+    if not ref:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chưa có ảnh")
+    return luu_tru.phan_hoi_tai(ref, f"cham-cong-{r.id}-{loai}.jpg", "image/jpeg")
+
+
+def _khoang(tu, den):
+    hom_nay = gio_hien_tai().date()
+    try:
+        d1 = date.fromisoformat(tu) if tu else hom_nay.replace(day=1)
+        d2 = date.fromisoformat(den) if den else hom_nay
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ngày không hợp lệ (YYYY-MM-DD)")
+    if d2 < d1:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "«Đến ngày» phải sau «Từ ngày»")
+    if (d2 - d1).days > 370:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Khoảng ngày tối đa 1 năm")
+    return d1, d2
+
+
+def _phien_khoang(db, d1, d2, nhan_vien_id):
+    q = (db.query(ChamCongAnh, NhanVien).join(NhanVien, NhanVien.id == ChamCongAnh.nhan_vien_id)
+         .filter(ChamCongAnh.bat_dau_luc >= datetime.combine(d1, time.min),
+                 ChamCongAnh.bat_dau_luc < datetime.combine(d2 + timedelta(days=1), time.min)))
+    if nhan_vien_id:
+        q = q.filter(ChamCongAnh.nhan_vien_id == nhan_vien_id)
+    return q.order_by(ChamCongAnh.bat_dau_luc.desc()).all()
+
+
+@router.get("/danh-sach")
+def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int | None = None,
+              db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Bảng chấm công mọi người trong khoảng ngày (theo ngày BẮT ĐẦU phiên) + tổng giờ từng người."""
+    _can_quan_ly(db, nd)
+    d1, d2 = _khoang(tu, den)
+    rows = _phien_khoang(db, d1, d2, nhan_vien_id)
+    tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
+    tong = {}
+    for r, nv in rows:
+        t = tong.setdefault(nv.id, {"nhan_vien_id": nv.id, "ho_ten": nv.ho_ten, "ma_nv": nv.ma,
+                                    "so_phien": 0, "dang_mo": 0, "tong_phut": 0, "canh_bao": 0})
+        t["so_phien"] += 1
+        t["dang_mo"] += r.ket_thuc_luc is None
+        t["tong_phut"] += _phut(r) or 0
+        t["canh_bao"] += bool(_canh_bao(r))
+    return {"tu": str(d1), "den": str(d2),
+            "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id)
+                      for r, nv in rows[:500]],
+            "tong": sorted(tong.values(), key=lambda x: x["ho_ten"]), "so_phien": len(rows)}
+
+
+@router.get("/xuat-excel")
+def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int | None = None,
+               db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _can_quan_ly(db, nd)
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    d1, d2 = _khoang(tu, den)
+    rows = _phien_khoang(db, d1, d2, nhan_vien_id)
+    tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
+    wb = Workbook(); ws = wb.active; ws.title = "Cham cong tac vu"
+    ws.append([f"BẢNG CHẤM CÔNG THEO TÁC VỤ — {d1:%d/%m/%Y} đến {d2:%d/%m/%Y} (giờ máy chủ, GMT+7)"])
+    ws["A1"].font = Font(bold=True, size=13)
+    tieu_de = ["Ngày", "Mã NV", "Họ tên", "Công việc", "Nguồn việc", "Mã dự án", "Bắt đầu", "Kết thúc", "Thời lượng (phút)",
+               "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú"]
+    ws.append(tieu_de)
+    for c in ws[2]:
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="12304F")
+    g = lambda la, lo: f"{la:.5f}, {lo:.5f}" if la is not None else ""
+    for r, nv in sorted(rows, key=lambda x: (x[0].bat_dau_luc, x[1].ho_ten)):
+        p = _phut(r)
+        nguon = "Tự nhập" if (tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id) else "Được giao"
+        ws.append([r.bat_dau_luc.date(), nv.ma or "", nv.ho_ten, r.ten_cong_viec, nguon, r.ma_du_an or "",
+                   r.bat_dau_luc.strftime("%H:%M:%S"), r.ket_thuc_luc.strftime("%H:%M:%S %d/%m") if r.ket_thuc_luc else "Đang làm",
+                   p, round(p / 60, 2) if p is not None else None, g(r.bd_vi_do, r.bd_kinh_do), g(r.kt_vi_do, r.kt_kinh_do),
+                   "; ".join(_canh_bao(r)), r.ghi_chu or ""])
+        ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
+        ws.cell(ws.max_row, 9).number_format = "#,##0"
+        ws.cell(ws.max_row, 10).number_format = "#,##0.00"
+    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30), start=1):
+        ws.column_dimensions[ws.cell(2, i).column_letter].width = w
+    for row in ws.iter_rows(min_row=3):
+        for c in row:
+            c.alignment = Alignment(vertical="top", wrap_text=c.column in (4, 13, 14))
+    ws.freeze_panes = "A3"
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    ten = f"cham-cong-tac-vu_{d1:%Y%m%d}-{d2:%Y%m%d}.xlsx"
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="{ten}"'})
+
+
+@router.get("/nhan-vien")
+def ds_nhan_vien(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Danh sách nhân viên đang làm cho ô «Người thực hiện» (email = email tài khoản, rơi về email hồ sơ)."""
+    _can_quan_ly(db, nd)
+    rows = (db.query(NhanVien, NguoiDung.email).outerjoin(NguoiDung, NguoiDung.id == NhanVien.nguoi_dung_id)
+            .filter(NhanVien.trang_thai == "DANG_LAM").order_by(NhanVien.ho_ten).all())
+    return [{"id": nv.id, "ho_ten": nv.ho_ten, "ma": nv.ma, "chuc_danh": nv.chuc_danh,
+             "email": (em or nv.email or "").lower() or None, "co_tai_khoan": bool(nv.nguoi_dung_id)} for nv, em in rows]
+
+
+@router.delete("/{cc_id}")
+def huy_phien(cc_id: int, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """CEO / Admin hủy một phiên (chụp nhầm việc…) để nhân viên chụp lại. Ghi audit kèm giờ cũ."""
+    if _ma_vt(nd) not in ("CEO", "ADMIN"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ CEO / Admin hủy được phiên chấm công")
+    r = db.get(ChamCongAnh, cc_id)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc")
+    refs = [x for x in (r.anh_bat_dau, r.anh_ket_thuc) if x]
+    ghi_audit(db, nd.id, "XOA", "cham_cong_anh", r.id,
+              cu={"nv": r.nhan_vien_id, "viec": r.ten_cong_viec, "bat_dau": str(r.bat_dau_luc), "ket_thuc": str(r.ket_thuc_luc)})
+    db.delete(r); db.commit()
+    for x in refs:
+        try:
+            luu_tru.xoa(x)
+        except Exception as e:
+            print(f"[CHAM_CONG_ANH] Không xóa được ảnh {x}: {type(e).__name__}: {e}")
+    return {"ok": True}
+
+
+# ---------------- 📝 NHÂN VIÊN TỰ ĐĂNG KÝ — chờ CEO / Admin duyệt ----------------
+DANG_KY_CHO_TOI_DA = 100          # chặn spam: tối đa ngần này đăng ký đang chờ duyệt cùng lúc
+_EMAIL_RE = __import__("re").compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class DangKyVao(BaseModel):
+    ho_ten: str
+    email: str
+    mat_khau: str
+    ma_nv: str | None = None
+    chuc_danh: str | None = None
+    so_dien_thoai: str | None = None
+    website: str | None = None        # bẫy bot: ô ẩn, người thật để trống
+
+
+def _chi_ceo(nd):
+    if _ma_vt(nd) not in ("CEO", "ADMIN"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ CEO / Admin duyệt đăng ký nhân viên")
+
+
+def _dk_ra(r: DangKyNhanVien) -> dict:
+    return {"id": r.id, "ho_ten": r.ho_ten, "email": r.email, "ma_nv": r.ma_nv, "chuc_danh": r.chuc_danh,
+            "so_dien_thoai": r.so_dien_thoai, "trang_thai": r.trang_thai, "ly_do_tu_choi": r.ly_do_tu_choi,
+            "tao_luc": r.tao_luc.isoformat(timespec="minutes") if r.tao_luc else None,
+            "duyet_luc": r.duyet_luc.isoformat(timespec="minutes") if r.duyet_luc else None}
+
+
+@router.post("/dang-ky", status_code=201)
+def dang_ky(data: DangKyVao, db: Session = Depends(get_db)):
+    """Công khai (chưa có tài khoản). Không tạo tài khoản ngay — chỉ ghi đăng ký chờ duyệt."""
+    if (data.website or "").strip():
+        return {"ok": True}                                   # bot điền ô ẩn → bỏ qua lặng lẽ
+    ten = " ".join((data.ho_ten or "").split())[:120]
+    email = (data.email or "").strip().lower()
+    if len(ten) < 2:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập họ và tên")
+    if len(email) > 150 or not _EMAIL_RE.match(email):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Email không hợp lệ")
+    if len(data.mat_khau or "") < 6:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mật khẩu tối thiểu 6 ký tự")
+    if db.query(NguoiDung.id).filter(func.lower(NguoiDung.email) == email).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email này đã có tài khoản — đăng nhập, hoặc nhờ CEO / Admin đặt lại mật khẩu")
+    if db.query(DangKyNhanVien.id).filter(func.lower(DangKyNhanVien.email) == email,
+                                         DangKyNhanVien.trang_thai == "CHO_DUYET").first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email này đã đăng ký và đang chờ duyệt")
+    if (db.query(func.count(DangKyNhanVien.id)).filter(DangKyNhanVien.trang_thai == "CHO_DUYET").scalar() or 0) >= DANG_KY_CHO_TOI_DA:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Đang có quá nhiều đăng ký chờ duyệt — báo quản lý")
+    sdt = "".join(c for c in (data.so_dien_thoai or "") if c.isdigit() or c == "+")[:20] or None
+    r = DangKyNhanVien(ho_ten=ten, email=email, mat_khau_hash=bam_mat_khau(data.mat_khau),
+                       ma_nv=(data.ma_nv or "").strip().upper()[:20] or None,
+                       chuc_danh=(data.chuc_danh or "").strip()[:120] or None, so_dien_thoai=sdt,
+                       trang_thai="CHO_DUYET", tao_luc=gio_hien_tai())
+    db.add(r); db.flush()
+    ghi_audit(db, None, "TAO", "dang_ky_nhan_vien", r.id, moi={"email": email, "ho_ten": ten})
+    db.commit()
+    try:                                                      # nhắn riêng CEO / Admin (nếu bật Chat) — lỗi không chặn đăng ký
+        from ..chat_gateway import dang_bat, lay_chat_provider
+        if dang_bat():
+            cp = lay_chat_provider()
+            tin = f"📝 Nhân viên đăng ký tài khoản chấm công: {ten} ({email}) — duyệt ở /cham-cong › Quản lý"
+            for (em,) in (db.query(NguoiDung.email).join(VaiTro, VaiTro.id == NguoiDung.vai_tro_id)
+                          .filter(VaiTro.ma.in_(("CEO", "ADMIN")), NguoiDung.trang_thai == "HOAT_DONG").all()):
+                cp.gui_ca_nhan(em, tin)
+    except Exception as e:                                    # noqa: BLE001
+        print(f"[DANG_KY] Không nhắn được CEO: {type(e).__name__}: {e}")
+    return {"ok": True}
+
+
+@router.get("/dang-ky")
+def ds_dang_ky(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """CEO / Admin: đăng ký chờ duyệt + 20 đăng ký đã xử lý gần nhất + vai trò + hồ sơ NV chưa có tài khoản (để gắn)."""
+    _chi_ceo(nd)
+    cho = db.query(DangKyNhanVien).filter(DangKyNhanVien.trang_thai == "CHO_DUYET").order_by(DangKyNhanVien.tao_luc).all()
+    xong = (db.query(DangKyNhanVien).filter(DangKyNhanVien.trang_thai != "CHO_DUYET")
+            .order_by(DangKyNhanVien.duyet_luc.desc()).limit(20).all())
+    vt = [{"ma": v.ma, "ten": v.ten} for v in db.query(VaiTro).order_by(VaiTro.ten).all() if (v.ma or "").upper() != "CEO"]
+    hs = db.query(NhanVien).filter(NhanVien.trang_thai == "DANG_LAM", NhanVien.nguoi_dung_id.is_(None)).order_by(NhanVien.ho_ten).all()
+    ho_so = [{"id": n.id, "ho_ten": n.ho_ten, "ma": n.ma, "email": (n.email or "").lower() or None} for n in hs]
+
+    def goi_y(r):                                             # hồ sơ có sẵn khớp email → mã NV → họ tên
+        for k in (lambda n: n["email"] and n["email"] == r.email, lambda n: r.ma_nv and (n["ma"] or "").upper() == r.ma_nv,
+                  lambda n: n["ho_ten"].strip().lower() == r.ho_ten.lower()):
+            for n in ho_so:
+                if k(n):
+                    return n["id"]
+        return None
+    return {"cho_duyet": [dict(_dk_ra(r), goi_y_nhan_vien_id=goi_y(r)) for r in cho],
+            "da_xu_ly": [_dk_ra(r) for r in xong], "vai_tro": vt, "ho_so_chua_tk": ho_so}
+
+
+class DuyetDangKyVao(BaseModel):
+    vai_tro: str
+    nhan_vien_id: int | None = None      # gắn vào hồ sơ có sẵn (chưa có tài khoản); None → tạo hồ sơ mới
+
+
+@router.post("/dang-ky/{dk_id}/duyet")
+def duyet_dang_ky(dk_id: int, data: DuyetDangKyVao, db: Session = Depends(get_db),
+                  nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _chi_ceo(nd)
+    r = db.get(DangKyNhanVien, dk_id)
+    if r is None or r.trang_thai != "CHO_DUYET":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy đăng ký đang chờ duyệt")
+    if (data.vai_tro or "").upper() == "CEO":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Không cấp vai trò CEO qua đăng ký")
+    vt = db.query(VaiTro).filter_by(ma=data.vai_tro).first()
+    if vt is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy vị trí / vai trò")
+    if db.query(NguoiDung.id).filter(func.lower(NguoiDung.email) == r.email.lower()).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Email {r.email} đã có tài khoản — từ chối đăng ký này")
+    if data.nhan_vien_id:
+        nv = db.get(NhanVien, data.nhan_vien_id)
+        if nv is None or nv.nguoi_dung_id is not None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Hồ sơ nhân viên không tồn tại hoặc đã gắn tài khoản khác")
+    else:
+        nv = None
+    u = NguoiDung(email=r.email.lower(), mat_khau_hash=r.mat_khau_hash, vai_tro_id=vt.id, trang_thai="HOAT_DONG")
+    db.add(u); db.flush()
+    if nv is None:
+        nv = NhanVien(ho_ten=r.ho_ten, ma=r.ma_nv, chuc_danh=r.chuc_danh, email=r.email.lower(),
+                      trang_thai="DANG_LAM", nguoi_dung_id=u.id, ngay_vao_lam=gio_hien_tai().date())
+        db.add(nv); db.flush()
+    else:
+        nv.nguoi_dung_id = u.id
+        nv.email = nv.email or r.email.lower()
+        nv.ma = nv.ma or r.ma_nv
+        nv.chuc_danh = nv.chuc_danh or r.chuc_danh
+    r.trang_thai, r.nguoi_dung_id, r.nhan_vien_id = "DA_DUYET", u.id, nv.id
+    r.duyet_boi, r.duyet_luc = nd.id, gio_hien_tai()
+    ghi_audit(db, nd.id, "DUYET", "dang_ky_nhan_vien", r.id,
+              moi={"email": u.email, "vai_tro": vt.ma, "nguoi_dung": u.id, "nhan_vien": nv.id})
+    db.commit()
+    return dict(_dk_ra(r), nguoi_dung_id=u.id, nhan_vien_id=nv.id, vai_tro=vt.ma)
+
+
+class TuChoiDangKyVao(BaseModel):
+    ly_do: str | None = None
+
+
+@router.post("/dang-ky/{dk_id}/tu-choi")
+def tu_choi_dang_ky(dk_id: int, data: TuChoiDangKyVao, db: Session = Depends(get_db),
+                    nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _chi_ceo(nd)
+    r = db.get(DangKyNhanVien, dk_id)
+    if r is None or r.trang_thai != "CHO_DUYET":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy đăng ký đang chờ duyệt")
+    r.trang_thai, r.ly_do_tu_choi = "TU_CHOI", (data.ly_do or "").strip()[:300] or None
+    r.duyet_boi, r.duyet_luc = nd.id, gio_hien_tai()
+    ghi_audit(db, nd.id, "TU_CHOI", "dang_ky_nhan_vien", r.id, moi={"email": r.email, "ly_do": r.ly_do_tu_choi})
+    db.commit()
+    return _dk_ra(r)
