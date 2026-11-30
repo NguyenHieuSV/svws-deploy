@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS cham_cong_anh (
     kt_kinh_do       DOUBLE PRECISION,
     kt_sai_so        INTEGER,
     kt_tuoi_anh      INTEGER,
+    drive_bd_id      VARCHAR(100),                -- ☁ bản sao trên Google Drive (file id) — NULL = chưa chép
+    drive_kt_id      VARCHAR(100),
     ghi_chu          TEXT,
     tao_luc          TIMESTAMP
 );

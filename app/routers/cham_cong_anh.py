@@ -7,6 +7,9 @@ CEO / Admin giao), chụp ảnh lúc BẮT ĐẦU và KẾT THÚC từng phiên 
   • Ảnh được đóng dấu giờ + họ tên + tên việc PHÍA MÁY CHỦ (app/dong_dau_anh.py), lưu kho tệp luu_tru (B2/R2).
   • Kèm GPS nếu điện thoại cho phép; «tuổi ảnh» (lúc gửi − lúc chụp, theo chính điện thoại): quá 5 phút → cảnh báo,
     quá 30 phút → TỪ CHỐI (chỉ nhận ảnh chụp trực tiếp; 30' chừa cho công trường sóng yếu).
+  • ☁ GOOGLE DRIVE (anh Hiếu 30/11/2026): B2 vẫn là kho chính; mỗi ảnh được CHÉP THÊM lên Drive (app/drive_gateway.py)
+    theo thư mục «Tháng › Ngày › Nhân viên», chạy nền sau khi chấm công — Drive lỗi không chặn chấm công, ảnh chưa chép
+    được đẩy bù ở lần chấm công kế tiếp hoặc bằng nút «Đẩy ảnh còn thiếu lên Drive» (CEO / Admin).
   • Mỗi người chỉ 1 phiên đang mở; một việc làm nhiều ngày = nhiều phiên.
 Quyền:
   • Mọi tài khoản có hồ sơ nhân viên: chấm công cho việc của CHÍNH MÌNH, xem ảnh của mình.
@@ -23,13 +26,15 @@ import io
 import time as _time
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+import threading
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from .. import luu_tru
+from .. import drive_gateway, luu_tru
 from ..audit import ghi_audit
 from ..database import get_db
 from ..deps import lay_nguoi_dung_hien_tai, nhan_vien_id_cua
@@ -155,7 +160,8 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False) -> dict:
             "ket_thuc_luc": r.ket_thuc_luc.isoformat(timespec="seconds") if r.ket_thuc_luc else None,
             "so_phut": _phut(r), "gps_bat_dau": gps(r.bd_vi_do, r.bd_kinh_do, r.bd_sai_so),
             "gps_ket_thuc": gps(r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so),
-            "co_anh_ket_thuc": bool(r.anh_ket_thuc), "canh_bao": _canh_bao(r), "ghi_chu": r.ghi_chu, "tu_nhap": bool(tu_nhap)}
+            "co_anh_ket_thuc": bool(r.anh_ket_thuc), "canh_bao": _canh_bao(r), "ghi_chu": r.ghi_chu, "tu_nhap": bool(tu_nhap),
+            "drive_bat_dau": drive_gateway.link_tep(r.drive_bd_id), "drive_ket_thuc": drive_gateway.link_tep(r.drive_kt_id)}
 
 
 @router.get("/gio")
@@ -262,7 +268,7 @@ def xoa_viec_tu_nhap(gv_id: int, db: Session = Depends(get_db), nd: NguoiDung = 
 @router.post("/bat-dau", status_code=201)
 async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
                   tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
-                  sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                  sai_so: str | None = Form(None), ghi_chu: str | None = Form(None), bg: BackgroundTasks = None,
                   db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     luc = gio_hien_tai().replace(microsecond=0)            # chốt giờ MÁY CHỦ ngay khi nhận ảnh
     nv = _nv_bat_buoc(db, nd)
@@ -284,13 +290,14 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None})
     db.commit()
+    _hen_dong_bo(bg)
     return _ra(r, nv.ho_ten, nv.ma, g.nguoi_giao == nd.id)
 
 
 @router.post("/{cc_id}/ket-thuc")
 async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
                    tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
-                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None), bg: BackgroundTasks = None,
                    db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     luc = gio_hien_tai().replace(microsecond=0)
     nv = _nv_bat_buoc(db, nd)
@@ -310,6 +317,7 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
         r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
     ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r)})
     db.commit()
+    _hen_dong_bo(bg)
     return _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id)
 
 
@@ -385,7 +393,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
     ws.append([f"BẢNG CHẤM CÔNG THEO TÁC VỤ — {d1:%d/%m/%Y} đến {d2:%d/%m/%Y} (giờ máy chủ, GMT+7)"])
     ws["A1"].font = Font(bold=True, size=13)
     tieu_de = ["Ngày", "Mã NV", "Họ tên", "Công việc", "Nguồn việc", "Mã dự án", "Bắt đầu", "Kết thúc", "Thời lượng (phút)",
-               "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú"]
+               "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú", "Ảnh BĐ (Drive)", "Ảnh KT (Drive)"]
     ws.append(tieu_de)
     for c in ws[2]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="12304F")
@@ -396,11 +404,16 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
         ws.append([r.bat_dau_luc.date(), nv.ma or "", nv.ho_ten, r.ten_cong_viec, nguon, r.ma_du_an or "",
                    r.bat_dau_luc.strftime("%H:%M:%S"), r.ket_thuc_luc.strftime("%H:%M:%S %d/%m") if r.ket_thuc_luc else "Đang làm",
                    p, round(p / 60, 2) if p is not None else None, g(r.bd_vi_do, r.bd_kinh_do), g(r.kt_vi_do, r.kt_kinh_do),
-                   "; ".join(_canh_bao(r)), r.ghi_chu or ""])
+                   "; ".join(_canh_bao(r)), r.ghi_chu or "",
+                   "Mở ảnh" if r.drive_bd_id else "", "Mở ảnh" if r.drive_kt_id else ""])
+        for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
+            if fid:
+                ws.cell(ws.max_row, cot).hyperlink = drive_gateway.link_tep(fid)
+                ws.cell(ws.max_row, cot).font = Font(color="0B6BA8", underline="single")
         ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
         ws.cell(ws.max_row, 9).number_format = "#,##0"
         ws.cell(ws.max_row, 10).number_format = "#,##0.00"
-    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30), start=1):
+    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14), start=1):
         ws.column_dimensions[ws.cell(2, i).column_letter].width = w
     for row in ws.iter_rows(min_row=3):
         for c in row:
@@ -431,6 +444,7 @@ def huy_phien(cc_id: int, db: Session = Depends(get_db), nd: NguoiDung = Depends
     if r is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc")
     refs = [x for x in (r.anh_bat_dau, r.anh_ket_thuc) if x]
+    drive_ids = [x for x in (r.drive_bd_id, r.drive_kt_id) if x]
     ghi_audit(db, nd.id, "XOA", "cham_cong_anh", r.id,
               cu={"nv": r.nhan_vien_id, "viec": r.ten_cong_viec, "bat_dau": str(r.bat_dau_luc), "ket_thuc": str(r.ket_thuc_luc)})
     db.delete(r); db.commit()
@@ -439,7 +453,92 @@ def huy_phien(cc_id: int, db: Session = Depends(get_db), nd: NguoiDung = Depends
             luu_tru.xoa(x)
         except Exception as e:
             print(f"[CHAM_CONG_ANH] Không xóa được ảnh {x}: {type(e).__name__}: {e}")
+    for fid in drive_ids:                                     # bản sao Drive → Thùng rác (khôi phục được 30 ngày)
+        try:
+            drive_gateway.bo_vao_thung_rac(fid)
+        except Exception as e:                                # noqa: BLE001
+            print(f"[CHAM_CONG_ANH] Không bỏ được ảnh Drive {fid} vào thùng rác: {type(e).__name__}: {e}")
     return {"ok": True}
+
+
+# ---------------- ☁ CHÉP ẢNH LÊN GOOGLE DRIVE (bản sao; B2 vẫn là kho chính) ----------------
+DRIVE_MOI_LAN = 20                # số phiên tối đa mỗi lượt đẩy nền
+_drive_khoa = threading.Lock()    # các lượt đẩy chạy lần lượt → không chép trùng một ảnh
+_drive_tt = {"loi": None, "luc": None, "da_day": 0}
+
+
+def _vi_tri_drive(r: ChamCongAnh, nv: NhanVien, loai: str) -> tuple[list[str], str]:
+    """Thư mục «Tháng › Ngày › Nhân viên» theo NGÀY CHỤP; tên tệp «HHMMSS_BAT-DAU_<tên việc>.jpg»."""
+    luc = r.bat_dau_luc if loai == "bd" else r.ket_thuc_luc
+    nguoi = nv.ho_ten + (f" - {nv.ma}" if nv.ma else "")
+    return ([f"{luc:%Y-%m}", f"{luc:%d-%m-%Y}", nguoi],
+            f"{luc:%H%M%S}_{'BAT-DAU' if loai == 'bd' else 'KET-THUC'}_{r.ten_cong_viec}.jpg")
+
+
+def dong_bo_drive(db: Session | None = None, gioi_han: int = DRIVE_MOI_LAN) -> dict:
+    """Chép các ảnh CHƯA có trên Drive (cũ trước). Lỗi → dừng lượt, ghi lỗi, lần sau đẩy bù. Không bao giờ raise."""
+    if not drive_gateway.dang_bat():
+        return {"bat": False, "da_day": 0, "loi": None}
+    tu_mo = db is None
+    with _drive_khoa:
+        if tu_mo:
+            from ..database import SessionLocal
+            db = SessionLocal()
+        da, loi = 0, None
+        try:
+            goc = drive_gateway.thu_muc_goc()
+            rows = (db.query(ChamCongAnh, NhanVien).join(NhanVien, NhanVien.id == ChamCongAnh.nhan_vien_id)
+                    .filter(or_(ChamCongAnh.drive_bd_id.is_(None),
+                                and_(ChamCongAnh.anh_ket_thuc.isnot(None), ChamCongAnh.drive_kt_id.is_(None))))
+                    .order_by(ChamCongAnh.id).limit(gioi_han).all())
+            for r, nv in rows:
+                for loai, ref, cot in (("bd", r.anh_bat_dau, "drive_bd_id"), ("kt", r.anh_ket_thuc, "drive_kt_id")):
+                    if not ref or getattr(r, cot):
+                        continue
+                    thu_muc, ten = _vi_tri_drive(r, nv, loai)
+                    cha = goc
+                    for t in thu_muc:
+                        cha = drive_gateway.tim_hoac_tao_thu_muc(t, cha)
+                    mo_ta = f"{nv.ho_ten} · {r.ten_cong_viec}" + (f" · {r.ma_du_an}" if r.ma_du_an else "") + \
+                            f" · phiên #{r.id} · giờ máy chủ GMT+7"
+                    setattr(r, cot, drive_gateway.tai_len(luu_tru.doc(ref), ten, cha, mo_ta=mo_ta))
+                    db.commit()
+                    da += 1
+        except Exception as e:                                # noqa: BLE001
+            db.rollback()
+            loi = f"{type(e).__name__}: {e}"[:400]
+            print(f"[CHAM_CONG_ANH] Đẩy Drive lỗi: {loi}")
+        finally:
+            if tu_mo:
+                db.close()
+        _drive_tt.update(loi=loi, luc=gio_hien_tai().isoformat(timespec="seconds"), da_day=da)
+        return {"bat": True, "da_day": da, "loi": loi}
+
+
+def _hen_dong_bo(bg):
+    if bg is not None and drive_gateway.dang_bat():
+        bg.add_task(dong_bo_drive)
+
+
+@router.get("/drive")
+def trang_thai_drive(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Quản lý: Drive đã bật chưa, link thư mục, số ảnh còn chờ chép, lỗi lần gần nhất."""
+    _can_quan_ly(db, nd)
+    cho = (db.query(func.count(ChamCongAnh.id)).filter(ChamCongAnh.drive_bd_id.is_(None)).scalar() or 0) + \
+          (db.query(func.count(ChamCongAnh.id)).filter(ChamCongAnh.anh_ket_thuc.isnot(None),
+                                                       ChamCongAnh.drive_kt_id.is_(None)).scalar() or 0)
+    return {"bat": drive_gateway.dang_bat(), "thu_muc_url": drive_gateway.link_thu_muc(drive_gateway.thu_muc_goc()),
+            "service_account": drive_gateway.email_service_account(), "anh_cho_chep": cho,
+            "loi_gan_nhat": _drive_tt["loi"], "luc": _drive_tt["luc"]}
+
+
+@router.post("/drive/dong-bo")
+def day_bu_drive(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """CEO / Admin: đẩy ngay tối đa 100 phiên còn thiếu ảnh trên Drive."""
+    _chi_ceo(nd)
+    if not drive_gateway.dang_bat():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa cấu hình Drive (DRIVE_CHAM_CONG_FOLDER_ID + Service Account)")
+    return dong_bo_drive(gioi_han=100)
 
 
 # ---------------- 📝 NHÂN VIÊN TỰ ĐĂNG KÝ — chờ CEO / Admin duyệt ----------------

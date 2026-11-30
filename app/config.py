@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     bg_chi_phi_chung: float = 5.0        # % chi phí chung tính trên giá vốn trước khi tính biên
     bg_ap_dung_tu: str = "2026-10-28"    # 📋 báo giá tạo TRƯỚC ngày này và đã duyệt / đã gửi khách → miễn bắt buộc dự toán (gửi lại được)
     gchat_service_account: str = ""      # dùng cho chế độ APP: DÁN NGUYÊN nội dung file JSON key
+    # ☁ Chấm công ảnh → chép lên Google Drive (app/drive_gateway.py). Trống thư mục = tắt.
+    drive_cham_cong_folder_id: str = ""  # ID thư mục gốc «Chấm công» trong Shared Drive (phần cuối link thư mục)
+    drive_service_account: str = ""      # JSON key Service Account cho Drive; trống → dùng GCHAT_SERVICE_ACCOUNT
     nhac_viec_gui_khi_tao: bool = True   # gửi ngay khi vừa đặt lời nhắc
     nhac_viec_ban_tin: bool = True       # bản tin tổng hợp đầu ngày
     nhac_viec_gio_ban_tin: int = 8       # giờ gửi bản tin (0-23, GIỜ VIỆT NAM)

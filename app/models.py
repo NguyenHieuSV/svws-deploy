@@ -718,6 +718,8 @@ class ChamCongAnh(Base):
     kt_kinh_do: Mapped[float | None] = mapped_column(Float, nullable=True)
     kt_sai_so: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kt_tuoi_anh: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    drive_bd_id: Mapped[str | None] = mapped_column(String(100), nullable=True)     # ☁ bản sao Google Drive
+    drive_kt_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

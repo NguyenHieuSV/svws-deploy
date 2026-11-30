@@ -115,6 +115,7 @@ async function loadDs(){
   const q=new URLSearchParams({tu:S.f.tu,den:S.f.den});if(S.f.nv)q.set("nhan_vien_id",S.f.nv);
   try{S.ds=await (await api("/cham-cong-anh/danh-sach?"+q)).json();S.err="";}catch(e){S.err=e.message;S.ds=null;}render();
 }
+async function loadDrive(){try{S.drive=await (await api("/cham-cong-anh/drive")).json();}catch(e){S.drive=null;}render();}
 async function loadDk(){try{S.dk=await (await api("/cham-cong-anh/dang-ky")).json();}catch(e){S.dk=null;}render();}
 async function loadNv(){try{S.nv=await (await api("/cham-cong-anh/nhan-vien")).json();}catch(e){S.nv=[];}render();}
 
@@ -170,6 +171,7 @@ function sesRow(r,adm){
   return `<div class="ses">${thumb(r,"bat-dau")}${thumb(r,"ket-thuc")}<div>
     <h3>${h(r.ten_cong_viec)}${r.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3>${adm?`<div class="note">${h(r.ho_ten)}${r.ma_nv?" · "+h(r.ma_nv):""}</div>`:""}
     <div><span class="tm">${gio(r.bat_dau_luc)}</span> → <span class="tm">${r.ket_thuc_luc?gio(r.ket_thuc_luc):"đang làm"}</span> <span class="note">${ngay(r.bat_dau_luc)}${r.so_phut!=null?" · "+dur(r.so_phut):""}</span></div>
+    ${r.drive_bat_dau||r.drive_ket_thuc?`<div style="font-size:13px;margin-top:3px">☁ Drive: ${[[r.drive_bat_dau,"ảnh bắt đầu"],[r.drive_ket_thuc,"ảnh kết thúc"]].filter(x=>x[0]&&/^https:\/\/drive\.google\.com\//.test(x[0])).map(x=>`<a href="${h(x[0])}" target="_blank" rel="noopener">${x[1]}</a>`).join(" · ")}</div>`:""}
     ${cb}${adm&&S.me.giao_viec?`<div style="margin-top:6px"><button class="btn gh sm" data-act="huy" data-id="${r.id}">Hủy phiên</button></div>`:""}</div></div>`;
 }
 function viewViec(){
@@ -210,6 +212,16 @@ function viewDuyet(){
     <label class="f">Hồ sơ nhân viên<select class="i" id="dkHs${r.id}"><option value="">Tạo hồ sơ mới</option>${d.ho_so_chua_tk.map(n=>`<option value="${n.id}"${n.id===r.goi_y_nhan_vien_id?" selected":""}>Gắn vào: ${h(n.ho_ten)}${n.ma?" · "+h(n.ma):""}</option>`).join("")}</select></label>
     <div class="row"><button class="btn" style="flex:1" data-act="dkDuyet" data-id="${r.id}">Duyệt</button><button class="btn gh" style="flex:1" data-act="dkTuChoi" data-id="${r.id}">Từ chối</button></div></div>`).join("")+`</div>`;
 }
+function viewDrive(){
+  const d=S.drive;if(!d)return "";
+  if(!d.bat)return `<div class="panel r"><h2>☁ Google Drive</h2><p class="note">Chưa bật chép ảnh lên Drive — cần khai báo DRIVE_CHAM_CONG_FOLDER_ID và Service Account trên Render. Ảnh vẫn lưu an toàn trên kho B2.</p></div>`;
+  const url=d.thu_muc_url&&/^https:\/\/drive\.google\.com\//.test(d.thu_muc_url)?d.thu_muc_url:"";
+  return `<div class="panel r"><h2>☁ Google Drive</h2>
+    <div class="sum"><span>Ảnh chờ chép lên Drive</span><b class="tm">${d.anh_cho_chep}</b></div>
+    ${d.loi_gan_nhat?`<div class="err">Lần chép gần nhất lỗi: ${h(d.loi_gan_nhat)}</div>`:""}
+    <div class="row">${url?`<a class="btn gh" style="text-decoration:none;text-align:center;flex:1" href="${h(url)}" target="_blank" rel="noopener">Mở thư mục Drive</a>`:""}
+    ${S.me.giao_viec&&d.anh_cho_chep?`<button class="btn" style="flex:1" data-act="driveSync">Đẩy ảnh còn thiếu lên Drive</button>`:""}</div></div>`;
+}
 function viewQl(){
   const me=S.me,ds=S.ds;let s=(me.giao_viec?viewDuyet():"")+`<div class="panel${me.giao_viec?" r":""}">`;
   s+=`<h2>Bảng chấm công</h2><div class="row" style="margin-bottom:12px">
@@ -224,6 +236,7 @@ function viewQl(){
     if(ds.so_phien>ds.phien.length)s+=`<p class="note">Hiện ${ds.phien.length}/${ds.so_phien} phiên — xuất Excel để xem đủ.</p>`;
   }
   s+=`</div>`;
+  s+=viewDrive();
   if(me.giao_viec){
     const nv=S.nv.filter(n=>n.co_tai_khoan&&n.email);
     s+=`<div class="panel r"><h2>Giao việc</h2><form id="gvForm">
@@ -278,10 +291,13 @@ $("cam").addEventListener("change",async()=>{
 document.addEventListener("click",async e=>{
   const t=e.target.closest("[data-tab],[data-act],img[data-th]");if(!t)return;
   if(t.matches("img[data-th]")){if(t.src){$("lbImg").src=t.src;$("lb").hidden=false;}return;}
-  if(t.dataset.tab){S.tab=t.dataset.tab;S.err="";if(S.tab==="ql"){if(!S.nv.length)loadNv();loadDs();if(S.me&&S.me.giao_viec)loadDk();}render();return;}
+  if(t.dataset.tab){S.tab=t.dataset.tab;S.err="";if(S.tab==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(S.me&&S.me.giao_viec)loadDk();}render();return;}
   const a=t.dataset.act;
   if(a==="out")logout();
   else if(a==="cap"){S.pick={k:t.dataset.k,id:t.dataset.id};$("cam").click();}
+  else if(a==="driveSync"){busy("Đang chép ảnh lên Drive…");
+    try{const r=await (await api("/cham-cong-anh/drive/dong-bo",{method:"POST"})).json();toast(r.loi?"Chép được "+r.da_day+" ảnh, còn lỗi: "+r.loi:"Đã chép "+r.da_day+" ảnh lên Drive");loadDrive();loadDs();}
+    catch(err){toast(err.message);}finally{busy("");}}
   else if(a==="toDk"){S.view="dangky";S.err="";render();}
   else if(a==="toLogin"){S.view="login";S.err="";render();}
   else if(a==="dkDuyet"){const id=t.dataset.id,hs=$("dkHs"+id).value;busy("Đang duyệt…");

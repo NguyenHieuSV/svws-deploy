@@ -241,3 +241,99 @@ def test_tu_choi_anh_qua_30_phut(db):
         _kt(db, r["id"], an, tuoi="3600")
     assert db.get(m.ChamCongAnh, r["id"]).ket_thuc_luc is None
     assert _kt(db, r["id"], an, tuoi="10")["ket_thuc_luc"] is not None
+
+
+class _DriveGia:
+    """Drive giả: ghi lại thư mục / tệp đã tạo; `hong=True` → mọi lệnh tải lên đều lỗi."""
+    def __init__(self):
+        self.thu_muc, self.tep, self.rac, self.hong = {}, [], [], False
+
+    def tim_hoac_tao_thu_muc(self, ten, cha):
+        return self.thu_muc.setdefault((cha, ten), f"F{len(self.thu_muc) + 1}")
+
+    def tai_len(self, data, ten, cha, mime="image/jpeg", mo_ta=""):
+        if self.hong:
+            raise RuntimeError("Drive báo 403")
+        assert data[:2] == b"\xff\xd8"                                   # đúng ảnh JPEG đã đóng dấu
+        self.tep.append((cha, ten, mo_ta))
+        return f"T{len(self.tep)}"
+
+    def bo_vao_thung_rac(self, fid):
+        self.rac.append(fid)
+
+
+@pytest.fixture()
+def drive(monkeypatch):
+    g = _DriveGia()
+    monkeypatch.setattr(cc.drive_gateway, "dang_bat", lambda: True)
+    monkeypatch.setattr(cc.drive_gateway, "thu_muc_goc", lambda: "GOC")
+    for f in ("tim_hoac_tao_thu_muc", "tai_len", "bo_vao_thung_rac"):
+        monkeypatch.setattr(cc.drive_gateway, f, getattr(g, f))
+    return g
+
+
+def test_chep_anh_len_drive_thang_ngay_nhan_vien(db, drive):
+    an, ceo = db.get(m.NguoiDung, 1), db.get(m.NguoiDung, 3)
+    r = _bd(db, 1, an)
+    assert cc.dong_bo_drive(db) == {"bat": True, "da_day": 1, "loi": None}
+    duong = {v: k for k, v in drive.thu_muc.items()}
+    cha, ten, mo_ta = drive.tep[0]
+    chuoi = []
+    while cha != "GOC":
+        goc, t = duong[cha]; chuoi.insert(0, t); cha = goc
+    assert chuoi == ["2026-11", "30-11-2026", "Nguyễn Văn An - NV01"]
+    assert ten == "080005_BAT-DAU_Lắp bơm định lượng.jpg" and "COA-25" in mo_ta
+    p = db.get(m.ChamCongAnh, r["id"])
+    assert p.drive_bd_id == "T1" and p.drive_kt_id is None
+    assert cc.dong_bo_drive(db)["da_day"] == 0                           # không chép lại ảnh đã có
+    db.gio["t"] = datetime(2026, 11, 30, 11, 30, 0)
+    k = _kt(db, r["id"], an)
+    cc.dong_bo_drive(db)
+    assert drive.tep[1][1].startswith("113000_KET-THUC_") and len(drive.thu_muc) == 3   # dùng lại thư mục cũ
+    ds = cc.danh_sach("2026-11-01", "2026-11-30", None, db, nd=ceo)
+    assert ds["phien"][0]["drive_bat_dau"] == "https://drive.google.com/file/d/T1/view"
+    assert k["id"] == r["id"]
+    cc.huy_phien(r["id"], db, nd=ceo)                                    # hủy phiên → ảnh Drive vào thùng rác
+    assert sorted(drive.rac) == ["T1", "T2"]
+
+
+def test_drive_loi_khong_chan_cham_cong_va_day_bu(db, drive):
+    an = db.get(m.NguoiDung, 1)
+    drive.hong = True
+    r = _bd(db, 1, an)                                                   # chấm công vẫn thành công
+    kq = cc.dong_bo_drive(db)
+    assert kq["da_day"] == 0 and "403" in kq["loi"]
+    assert db.get(m.ChamCongAnh, r["id"]).drive_bd_id is None
+    drive.hong = False                                                   # Drive hết lỗi → lượt sau đẩy bù
+    assert cc.dong_bo_drive(db)["da_day"] == 1
+
+
+def test_drive_tat_thi_bo_qua(db, monkeypatch):
+    monkeypatch.setattr(cc.drive_gateway, "dang_bat", lambda: False)
+    _bd(db, 1, db.get(m.NguoiDung, 1))
+    assert cc.dong_bo_drive(db) == {"bat": False, "da_day": 0, "loi": None}
+
+
+def test_drive_gateway_tao_yeu_cau_dung(monkeypatch):
+    import json as _json
+    import urllib.parse as up
+    from app import drive_gateway as dg
+    goi = []
+
+    def _goi(url, data=None, method="GET", content_type=None):
+        goi.append((url, data, method, content_type))
+        if method == "GET":
+            return {"files": []}
+        return {"id": "X1"}
+    monkeypatch.setattr(dg, "_goi", _goi)
+    dg._thu_muc_cache.clear()
+    assert dg.tim_hoac_tao_thu_muc("Đội 'A'/B", "GOC") == "X1"
+    q = up.parse_qs(up.urlparse(goi[0][0]).query)
+    assert "name = 'Đội \\'A\\'_B'" in q["q"][0] and "'GOC' in parents" in q["q"][0]
+    assert q["supportsAllDrives"] == ["true"] and q["corpora"] == ["allDrives"]
+    assert _json.loads(goi[1][1])["parents"] == ["GOC"]
+    assert dg.tim_hoac_tao_thu_muc("Đội 'A'/B", "GOC") == "X1" and len(goi) == 2       # cache, không gọi lại
+    assert dg.tai_len(b"\xff\xd8abc", "08:00 a.jpg", "F9", mo_ta="m") == "X1"
+    url, body, method, ct = goi[-1]
+    assert "uploadType=multipart" in url and "supportsAllDrives=true" in url and ct.startswith("multipart/related; boundary=")
+    assert b'"parents": ["F9"]' in body and b"08_00 a.jpg" in body and b"\xff\xd8abc" in body
