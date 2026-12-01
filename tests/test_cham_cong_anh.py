@@ -63,14 +63,16 @@ def _up():
     return UploadFile(file=io.BytesIO(_jpeg()), filename="anh.jpg", headers={"content-type": "image/jpeg"})
 
 
-def _bd(db, gv_id, nd, tuoi="3", vi_do="10.77", kinh_do="106.69", sai_so="12"):
+def _bd(db, gv_id, nd, tuoi="3", vi_do="10.77", kinh_do="106.69", sai_so="12",
+        muc_tieu="Lắp xong 2 bơm định lượng", gio_tu="08:00", gio_den="17:00"):
     return asyncio.run(cc.bat_dau(giao_viec_id=gv_id, anh=_up(), tuoi_anh=tuoi, vi_do=vi_do, kinh_do=kinh_do,
-                                  sai_so=sai_so, ghi_chu=None, db=db, nd=nd))
+                                  sai_so=sai_so, ghi_chu=None, muc_tieu=muc_tieu, gio_tu=gio_tu, gio_den=gio_den,
+                                  db=db, nd=nd))
 
 
-def _kt(db, cc_id, nd, tuoi="2"):
+def _kt(db, cc_id, nd, tuoi="2", phan_tram="80", tu_danh_gia="Còn 1 bơm chờ vật tư"):
     return asyncio.run(cc.ket_thuc(cc_id, anh=_up(), tuoi_anh=tuoi, vi_do=None, kinh_do=None, sai_so=None,
-                                   ghi_chu="xong", db=db, nd=nd))
+                                   ghi_chu="xong", phan_tram=phan_tram, tu_danh_gia=tu_danh_gia, db=db, nd=nd))
 
 
 def test_bat_dau_ket_thuc_theo_gio_may_chu(db):
@@ -337,3 +339,36 @@ def test_drive_gateway_tao_yeu_cau_dung(monkeypatch):
     url, body, method, ct = goi[-1]
     assert "uploadType=multipart" in url and "supportsAllDrives=true" in url and ct.startswith("multipart/related; boundary=")
     assert b'"parents": ["F9"]' in body and b"08_00 a.jpg" in body and b"\xff\xd8abc" in body
+
+
+
+def test_ke_hoach_bao_cao_trong_ngay_va_danh_gia(db):
+    an, binh, ceo = (db.get(m.NguoiDung, i) for i in (1, 2, 3))
+    for sai in (dict(muc_tieu=" "), dict(gio_tu="25:00"), dict(gio_tu="17:00", gio_den="08:00")):
+        with pytest.raises(HTTPException) as e:                          # thiếu mục tiêu / giờ sai / giờ ngược
+            _bd(db, 1, an, **sai)
+        assert e.value.status_code == 400
+    assert db.query(m.ChamCongAnh).count() == 0
+    r = _bd(db, 1, an, gio_tu="8:5", gio_den="16:30")
+    assert (r["muc_tieu"], r["gio_du_kien_tu"], r["gio_du_kien_den"]) == ("Lắp xong 2 bơm định lượng", "08:05", "16:30")
+    with pytest.raises(HTTPException):                                   # chưa kết thúc → chưa đánh giá được
+        cc.danh_gia(r["id"], cc.DanhGiaVao(sao=4), db, nd=ceo)
+    for sai in (None, "", "120", "abc"):                                 # % bắt buộc, 0–100
+        with pytest.raises(HTTPException):
+            _kt(db, r["id"], an, phan_tram=sai)
+    k = _kt(db, r["id"], an, phan_tram="75")
+    assert k["phan_tram"] == 75 and k["tu_danh_gia"] == "Còn 1 bơm chờ vật tư"
+    with pytest.raises(HTTPException):                                   # nhân viên không tự chấm sao
+        cc.danh_gia(r["id"], cc.DanhGiaVao(sao=5), db, nd=binh)
+    with pytest.raises(HTTPException):
+        cc.danh_gia(r["id"], cc.DanhGiaVao(sao=6), db, nd=ceo)
+    d = cc.danh_gia(r["id"], cc.DanhGiaVao(sao=4, nhan_xet=" Tốt, nhớ gọi vật tư sớm "), db, nd=ceo)
+    assert d["ql_sao"] == 4 and d["ql_nhan_xet"] == "Tốt, nhớ gọi vật tư sớm"
+    assert cc.cua_toi(db, nd=an)["gan_day"][0]["ql_sao"] == 4             # nhân viên xem được đánh giá
+    db.gio["t"] = datetime(2026, 12, 1, 8, 0, 0)                          # hôm sau: phiên mới, báo cáo lại
+    r2 = _bd(db, 1, an, muc_tieu="Đi ống hóa chất tới bể phản ứng")
+    assert r2["muc_tieu"].startswith("Đi ống") and r2["phan_tram"] is None and r2["ql_sao"] is None
+    ds = cc.danh_sach("2026-11-01", "2026-12-01", None, db, nd=ceo)
+    t = ds["tong"][0]
+    assert (t["phan_tram_tb"], t["sao_tb"], t["cho_danh_gia"]) == (75, 4.0, 0)
+    assert cc.xuat_excel("2026-11-01", "2026-12-01", None, db, nd=ceo).media_type.endswith("sheet")

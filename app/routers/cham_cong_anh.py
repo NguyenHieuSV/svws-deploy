@@ -21,6 +21,9 @@ Quyền:
   • NHÂN VIÊN TỰ ĐĂNG KÝ (anh Hiếu 29/11/2026): POST /cham-cong-anh/dang-ky (không cần đăng nhập) — họ tên, EMAIL, mật khẩu,
     mã NV, chức danh, SĐT → bảng dang_ky_nhan_vien chờ duyệt. CEO / Admin duyệt (chọn vai trò; gắn hồ sơ nhân viên có sẵn
     hoặc tạo mới) → mới có tài khoản đăng nhập. Mật khẩu chỉ lưu dạng băm bcrypt.
+  • KẾ HOẠCH & BÁO CÁO TRONG NGÀY (anh Hiếu 01/12/2026, mig 174): chụp BẮT ĐẦU kèm mục tiêu + giờ dự kiến từ… đến…;
+    chụp KẾT THÚC kèm % hoàn thành mục tiêu trong ngày + tự đánh giá; quản lý chấm sao 1–5 + nhận xét
+    (POST /cham-cong-anh/{id}/danh-gia). Hôm sau làm tiếp = phiên mới, báo cáo lại từ đầu.
 """
 import io
 import time as _time
@@ -122,15 +125,47 @@ async def _doc_anh(anh: UploadFile) -> bytes:
     return data
 
 
-def _dong_dau(data: bytes, loai: str, luc: datetime, nv: NhanVien, ten_viec: str, gps) -> bytes:
+def _dong_dau(data: bytes, loai: str, luc: datetime, nv: NhanVien, ten_viec: str, gps, them: str | None = None) -> bytes:
     dong = [f"{'BẮT ĐẦU' if loai == 'bd' else 'KẾT THÚC'}  {luc:%d/%m/%Y %H:%M:%S} (GMT+7)",
             f"{nv.ho_ten}{' · ' + nv.ma if nv.ma else ''} — {ten_viec}",
+            *([them] if them else []),
             "SVWS · giờ máy chủ" + (f" · GPS {gps[0]:.5f}, {gps[1]:.5f}" + (f" ±{gps[2]} m" if gps[2] is not None else "")
                                     if gps[0] is not None else " · không có GPS")]
     try:
         return dong_dau(data, dong, (255, 122, 122) if loai == "bd" else (111, 216, 246))
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+
+
+def _gio(v, ten) -> str:
+    s = (v or "").strip()
+    try:
+        hh, mm = s.split(":")[:2]
+        hh, mm = int(hh), int(mm)
+        assert 0 <= hh <= 23 and 0 <= mm <= 59
+    except Exception:                                         # noqa: BLE001
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Nhập {ten} (giờ:phút)")
+    return f"{hh:02d}:{mm:02d}"
+
+
+def _ke_hoach(muc_tieu, gio_tu, gio_den) -> tuple[str, str, str]:
+    mt = (muc_tieu or "").strip()[:1000]
+    if len(mt) < 3:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập mục tiêu hoàn thành công việc hôm nay")
+    tu, den = _gio(gio_tu, "giờ dự kiến bắt đầu"), _gio(gio_den, "giờ dự kiến kết thúc")
+    if den <= tu:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Giờ dự kiến kết thúc phải sau giờ bắt đầu")
+    return mt, tu, den
+
+
+def _phan_tram(v) -> int:
+    try:
+        p = int(round(float(v)))
+    except (TypeError, ValueError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập % hoàn thành mục tiêu trong ngày (0–100)")
+    if not 0 <= p <= 100:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "% hoàn thành phải từ 0 đến 100")
+    return p
 
 
 def _canh_bao(r: ChamCongAnh) -> list[str]:
@@ -161,7 +196,10 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False) -> dict:
             "so_phut": _phut(r), "gps_bat_dau": gps(r.bd_vi_do, r.bd_kinh_do, r.bd_sai_so),
             "gps_ket_thuc": gps(r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so),
             "co_anh_ket_thuc": bool(r.anh_ket_thuc), "canh_bao": _canh_bao(r), "ghi_chu": r.ghi_chu, "tu_nhap": bool(tu_nhap),
-            "drive_bat_dau": drive_gateway.link_tep(r.drive_bd_id), "drive_ket_thuc": drive_gateway.link_tep(r.drive_kt_id)}
+            "drive_bat_dau": drive_gateway.link_tep(r.drive_bd_id), "drive_ket_thuc": drive_gateway.link_tep(r.drive_kt_id),
+            "muc_tieu": r.muc_tieu, "gio_du_kien_tu": r.gio_du_kien_tu, "gio_du_kien_den": r.gio_du_kien_den,
+            "phan_tram": r.phan_tram, "tu_danh_gia": r.tu_danh_gia, "ql_sao": r.ql_sao, "ql_nhan_xet": r.ql_nhan_xet,
+            "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None}
 
 
 @router.get("/gio")
@@ -268,7 +306,9 @@ def xoa_viec_tu_nhap(gv_id: int, db: Session = Depends(get_db), nd: NguoiDung = 
 @router.post("/bat-dau", status_code=201)
 async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
                   tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
-                  sai_so: str | None = Form(None), ghi_chu: str | None = Form(None), bg: BackgroundTasks = None,
+                  sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                  muc_tieu: str | None = Form(None), gio_tu: str | None = Form(None), gio_den: str | None = Form(None),
+                  bg: BackgroundTasks = None,
                   db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     luc = gio_hien_tai().replace(microsecond=0)            # chốt giờ MÁY CHỦ ngay khi nhận ảnh
     nv = _nv_bat_buoc(db, nd)
@@ -279,11 +319,13 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     if mo is not None:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             f"Bạn đang làm «{mo.ten_cong_viec}» từ {mo.bat_dau_luc:%H:%M %d/%m} — chụp ảnh KẾT THÚC việc đó trước")
+    mt, gtu, gden = _ke_hoach(muc_tieu, gio_tu, gio_den)
     tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
-    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps)
+    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps, f"Mục tiêu ({gtu}–{gden}): {mt}")
     r = ChamCongAnh(giao_viec_id=g.id, nhan_vien_id=nv.id, ten_cong_viec=g.ten_cong_viec, ma_du_an=g.ma_du_an,
+                    muc_tieu=mt, gio_du_kien_tu=gtu, gio_du_kien_den=gden,
                     bat_dau_luc=luc, anh_bat_dau="", bd_vi_do=gps[0], bd_kinh_do=gps[1], bd_sai_so=gps[2],
                     bd_tuoi_anh=tuoi, ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=luc)
     db.add(r); db.flush()
@@ -297,7 +339,9 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
 @router.post("/{cc_id}/ket-thuc")
 async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
                    tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
-                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None), bg: BackgroundTasks = None,
+                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
+                   phan_tram: str | None = Form(None), tu_danh_gia: str | None = Form(None),
+                   bg: BackgroundTasks = None,
                    db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     luc = gio_hien_tai().replace(microsecond=0)
     nv = _nv_bat_buoc(db, nd)
@@ -306,19 +350,46 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc của bạn")
     if r.ket_thuc_luc is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Phiên này đã kết thúc lúc {r.ket_thuc_luc:%H:%M %d/%m}")
+    pt = _phan_tram(phan_tram)
     tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
-    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps)
+    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps, f"Hoàn thành {pt}% mục tiêu trong ngày")
+    r.phan_tram, r.tu_danh_gia = pt, (tu_danh_gia or "").strip()[:2000] or None
     r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], tuoi
     r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     gc = (ghi_chu or "").strip()[:1000]
     if gc:
         r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
-    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r)})
+    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r), "phan_tram": pt})
     db.commit()
     _hen_dong_bo(bg)
     return _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id)
+
+
+class DanhGiaVao(BaseModel):
+    sao: int
+    nhan_xet: str | None = None
+
+
+@router.post("/{cc_id}/danh-gia")
+def danh_gia(cc_id: int, data: DanhGiaVao, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """Quản lý chấm sao 1–5 + nhận xét cho một lần làm việc ĐÃ KẾT THÚC (chấm lại được — ghi đè, có audit)."""
+    _can_quan_ly(db, nd)
+    r = db.get(ChamCongAnh, cc_id)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên làm việc")
+    if r.ket_thuc_luc is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhân viên chưa chụp KẾT THÚC — đánh giá sau khi xong việc")
+    if not 1 <= int(data.sao) <= 5:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chấm từ 1 đến 5 sao")
+    cu = {"sao": r.ql_sao, "nhan_xet": r.ql_nhan_xet}
+    r.ql_sao, r.ql_nhan_xet = int(data.sao), (data.nhan_xet or "").strip()[:2000] or None
+    r.ql_danh_gia_boi, r.ql_danh_gia_luc = nd.id, gio_hien_tai().replace(microsecond=0)
+    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, cu=cu, moi={"sao": r.ql_sao, "nhan_xet": r.ql_nhan_xet})
+    db.commit()
+    nv = db.get(NhanVien, r.nhan_vien_id)
+    return _ra(r, nv.ho_ten if nv else None, nv.ma if nv else None)
 
 
 @router.get("/{cc_id}/anh/{loai}")
@@ -374,6 +445,18 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
         t["dang_mo"] += r.ket_thuc_luc is None
         t["tong_phut"] += _phut(r) or 0
         t["canh_bao"] += bool(_canh_bao(r))
+        if r.phan_tram is not None:
+            t.setdefault("_pt", []).append(r.phan_tram)
+        if r.ql_sao:
+            t.setdefault("_sao", []).append(r.ql_sao)
+    for t in tong.values():                                   # % hoàn thành TB và sao TB của người đó trong kỳ
+        pt, sao = t.pop("_pt", []), t.pop("_sao", [])
+        t["phan_tram_tb"] = round(sum(pt) / len(pt)) if pt else None
+        t["sao_tb"] = round(sum(sao) / len(sao), 1) if sao else None
+        t["cho_danh_gia"] = 0
+    for r, nv in rows:
+        if r.ket_thuc_luc and not r.ql_sao:
+            tong[nv.id]["cho_danh_gia"] += 1
     return {"tu": str(d1), "den": str(d2),
             "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id)
                       for r, nv in rows[:500]],
@@ -393,7 +476,8 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
     ws.append([f"BẢNG CHẤM CÔNG THEO TÁC VỤ — {d1:%d/%m/%Y} đến {d2:%d/%m/%Y} (giờ máy chủ, GMT+7)"])
     ws["A1"].font = Font(bold=True, size=13)
     tieu_de = ["Ngày", "Mã NV", "Họ tên", "Công việc", "Nguồn việc", "Mã dự án", "Bắt đầu", "Kết thúc", "Thời lượng (phút)",
-               "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú", "Ảnh BĐ (Drive)", "Ảnh KT (Drive)"]
+               "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú", "Ảnh BĐ (Drive)", "Ảnh KT (Drive)",
+               "Mục tiêu trong ngày", "Giờ dự kiến", "% hoàn thành", "Tự đánh giá", "Quản lý (sao)", "Nhận xét quản lý"]
     ws.append(tieu_de)
     for c in ws[2]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="12304F")
@@ -405,7 +489,9 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
                    r.bat_dau_luc.strftime("%H:%M:%S"), r.ket_thuc_luc.strftime("%H:%M:%S %d/%m") if r.ket_thuc_luc else "Đang làm",
                    p, round(p / 60, 2) if p is not None else None, g(r.bd_vi_do, r.bd_kinh_do), g(r.kt_vi_do, r.kt_kinh_do),
                    "; ".join(_canh_bao(r)), r.ghi_chu or "",
-                   "Mở ảnh" if r.drive_bd_id else "", "Mở ảnh" if r.drive_kt_id else ""])
+                   "Mở ảnh" if r.drive_bd_id else "", "Mở ảnh" if r.drive_kt_id else "",
+                   r.muc_tieu or "", f"{r.gio_du_kien_tu}–{r.gio_du_kien_den}" if r.gio_du_kien_tu else "",
+                   r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or ""])
         for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
             if fid:
                 ws.cell(ws.max_row, cot).hyperlink = drive_gateway.link_tep(fid)
@@ -413,11 +499,11 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
         ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
         ws.cell(ws.max_row, 9).number_format = "#,##0"
         ws.cell(ws.max_row, 10).number_format = "#,##0.00"
-    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14), start=1):
+    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14, 40, 13, 12, 40, 12, 40), start=1):
         ws.column_dimensions[ws.cell(2, i).column_letter].width = w
     for row in ws.iter_rows(min_row=3):
         for c in row:
-            c.alignment = Alignment(vertical="top", wrap_text=c.column in (4, 13, 14))
+            c.alignment = Alignment(vertical="top", wrap_text=c.column in (4, 13, 14, 17, 20, 22))
     ws.freeze_panes = "A3"
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     ten = f"cham-cong-tac-vu_{d1:%Y%m%d}-{d2:%Y%m%d}.xlsx"
