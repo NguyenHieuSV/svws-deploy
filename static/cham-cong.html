@@ -24,7 +24,7 @@ header img{height:34px;border-radius:4px;background:#fff}
 header b{display:block;font-size:16px;line-height:1.2}header span{font-size:12px;opacity:.8}
 .sp{flex:1}.clk{text-align:right;font-variant-numeric:tabular-nums}.clk b{font-size:20px}
 nav{display:flex;gap:4px;padding:8px 14px 0;max-width:720px;margin:0 auto}
-nav button{border:0;background:transparent;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:600;color:var(--ink-2);cursor:pointer;min-height:44px}
+nav button{border:0;background:transparent;padding:10px 12px;white-space:nowrap;border-radius:10px 10px 0 0;font-weight:600;color:var(--ink-2);cursor:pointer;min-height:44px}
 nav button.on{background:var(--surface);color:var(--ink)}
 main{max-width:720px;margin:0 auto;padding:0 14px calc(40px + env(safe-area-inset-bottom,0px))}
 .panel{background:var(--surface);border-radius:0 12px 12px 12px;padding:14px;margin-bottom:14px}
@@ -51,6 +51,13 @@ h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0}
 .tag{font-size:12px;font-weight:700;color:var(--navy);background:var(--cyan-soft);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap;vertical-align:middle}
 .kh{background:var(--surface-2);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:14px}
 .kh b{color:var(--ink-2)}.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--cyan)}
+.hd details{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff}
+.hd summary{cursor:pointer;font-weight:700;padding:12px 14px;min-height:44px;list-style:none;display:flex;justify-content:space-between;gap:8px}
+.hd summary::-webkit-details-marker{display:none}.hd summary::after{content:"＋";color:var(--muted)}.hd details[open] summary::after{content:"－"}
+.hd .nd{padding:0 14px 12px;font-size:15px}.hd ol,.hd ul{padding-left:20px;margin:6px 0}.hd li{margin:4px 0}
+.hd .meo{background:var(--cyan-soft);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+.hd .qd{background:var(--warn-soft);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+@media(max-width:420px){nav{padding:8px 8px 0}nav button{padding:10px 8px;font-size:15px}}
 .sao{color:#d99a00;letter-spacing:1px;white-space:nowrap}
 .cb{font-size:12px;color:var(--warn);background:var(--warn-soft);border-radius:6px;padding:2px 6px;display:inline-block;margin:3px 4px 0 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>.f{flex:1 1 140px;margin-bottom:0}
@@ -117,7 +124,7 @@ async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).jso
     /* CEO / quản lý mở thẳng tab «Quản lý» (anh Hiếu 01/12/2026); nhớ tab dùng lần cuối */
     if(S.me.quan_ly&&t!=="viec"){moTab("ql");return;}}
   render();}
-function moTab(k){S.tab=k;S.err="";try{localStorage.setItem("cc_tab",k)}catch(e){}
+function moTab(k){S.tab=k;S.err="";if(k!=="hd")try{localStorage.setItem("cc_tab",k)}catch(e){}
   if(k==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(S.me&&S.me.giao_viec)loadDk();}render();}
 async function loadDs(){
   if(!S.f.tu){const n=homNay();S.f.tu=n.slice(0,8)+"01";S.f.den=n;}
@@ -131,12 +138,12 @@ async function loadNv(){try{S.nv=await (await api("/cham-cong-anh/nhan-vien")).j
 /* ---- giao diện ---- */
 function render(){
   const app=$("app"),nav=$("nav");
-  if(S.login){nav.hidden=true;$("who").textContent="";app.innerHTML=S.view==="dangky"?viewDangKy():S.view==="daguidk"?viewDaGui():viewLogin();return;}
+  if(S.login){nav.hidden=true;$("who").textContent="";app.innerHTML=S.view==="dangky"?viewDangKy():S.view==="daguidk"?viewDaGui():S.view==="hd"?viewHuongDan(true):viewLogin();return;}
   const me=S.me;$("who").textContent=me?(me.nhan_vien?me.nhan_vien.ho_ten:me.email):"Đang tải…";
-  if(me&&me.quan_ly){nav.hidden=false;nav.innerHTML=[["viec","Việc của tôi"],["ql","Quản lý"]].map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?"on":""}">${l}</button>`).join("")+`<div class="sp"></div><button data-act="out">Đăng xuất</button>`;}
-  else nav.hidden=true;
+  nav.hidden=false;nav.innerHTML=[["viec","Việc của tôi"],...(me&&me.quan_ly?[["ql","Quản lý"]]:[]),["hd","Hướng dẫn"]]
+    .map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?"on":""}">${l}</button>`).join("")+`<div class="sp"></div><button data-act="out">Thoát</button>`;
   const er=S.err?`<div class="err">${h(S.err)}</div>`:"";
-  app.innerHTML=S.tab==="ql"&&me&&me.quan_ly?viewQl():viewViec();
+  app.innerHTML=S.tab==="hd"?viewHuongDan(false):S.tab==="ql"&&me&&me.quan_ly?viewQl():viewViec();
   app.insertAdjacentHTML("afterbegin",er);
   loadThumbs();
 }
@@ -148,7 +155,63 @@ function viewLogin(){
   <label class="f">Mật khẩu<input class="i" id="lg-pw" type="password" autocomplete="current-password" required></label>
   <button class="btn big">Đăng nhập</button></form>
   <p style="text-align:center;margin:16px 0 0">Nhân viên mới, chưa có tài khoản?</p>
-  <button class="btn gh big" data-act="toDk" style="margin-top:8px">Đăng ký nhân viên</button></div>`;
+  <button class="btn gh big" data-act="toDk" style="margin-top:8px">Đăng ký nhân viên</button>
+  <p style="text-align:center;margin:14px 0 0"><a href="#" data-act="toHd">📖 Hướng dẫn sử dụng</a></p></div>`;
+}
+function viewHuongDan(chuaDangNhap){
+  const ql=!chuaDangNhap&&S.me&&S.me.quan_ly;
+  const muc=(tieu,nd,mo)=>`<details${mo?" open":""}><summary>${tieu}</summary><div class="nd">${nd}</div></details>`;
+  return `<div class="panel${chuaDangNhap?" r":""}" style="${chuaDangNhap?"margin-top:14px":""}"><div class="hd">
+  <h2>📖 Hướng dẫn sử dụng</h2>
+  <p class="note" style="margin-top:0">Chấm công theo từng việc bằng ảnh chụp: giờ do máy chủ ghi, ảnh in sẵn giờ, họ tên, việc và vị trí GPS.</p>
+  ${muc("1. Cài app lên điện thoại",`<ul>
+    <li><b>iPhone (Safari):</b> mở link app → bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên) → <b>Thêm vào MH chính</b>.</li>
+    <li><b>Android (Chrome):</b> mở link app → bấm <b>⋮</b> góc trên phải → <b>Thêm vào màn hình chính</b>.</li></ul>
+    <div class="meo">Từ đó mở app bằng biểu tượng SVWS trên màn hình, không cần gõ lại link.</div>`,chuaDangNhap)}
+  ${muc("2. Đăng ký và đăng nhập",`<ol>
+    <li>Ở màn hình đăng nhập bấm <b>Đăng ký nhân viên</b>, điền họ tên, <b>email</b>, mật khẩu (tối thiểu 6 ký tự), mã NV, chức danh, số điện thoại → <b>Gửi đăng ký</b>.</li>
+    <li>Chờ quản lý <b>duyệt</b>. Trước khi được duyệt, đăng nhập sẽ báo "đang chờ quản lý duyệt".</li>
+    <li>Được duyệt thì đăng nhập bằng <b>email + mật khẩu</b> vừa đặt.</li></ol>
+    <div class="meo">Quên mật khẩu: báo quản lý / Admin đặt lại.</div>`)}
+  ${muc("3. Cho phép camera và vị trí",`<p>Lần đầu chụp, điện thoại hỏi quyền <b>Camera</b> và <b>Vị trí</b> → bấm <b>Cho phép</b>.</p>
+    <p>Lỡ bấm "Không cho phép":</p><ul>
+    <li><b>iPhone:</b> Cài đặt → Quyền riêng tư → Dịch vụ định vị → bật, rồi Cài đặt → Safari → Vị trí → <b>Hỏi</b> hoặc <b>Cho phép</b>.</li>
+    <li><b>Android:</b> Chrome → <b>⋮</b> → Cài đặt → Cài đặt trang web → Vị trí / Máy ảnh → cho phép trang svws-app.</li></ul>
+    <div class="qd">Không có GPS vẫn chấm công được nhưng quản lý sẽ thấy cảnh báo "Không có GPS".</div>`)}
+  ${muc("4. Chấm công một việc",`<ol>
+    <li>Tab <b>Việc của tôi</b> → chọn việc → bấm <b>Bắt đầu việc này</b>.</li>
+    <li>Nhập <b>Mục tiêu hoàn thành công việc hôm nay</b> và <b>giờ dự kiến từ … đến …</b>.</li>
+    <li>Bấm <b>Chụp ảnh BẮT ĐẦU</b> → chụp ảnh hiện trường → app báo "Đã ghi BẮT ĐẦU lúc …".</li>
+    <li>Làm xong: trong khung <b>ĐANG LÀM</b>, nhập <b>% hoàn thành mục tiêu trong ngày</b> và <b>Tự đánh giá</b> (kết quả, khó khăn, việc còn lại).</li>
+    <li>Bấm <b>Chụp ảnh KẾT THÚC</b> → chụp → app báo giờ kết thúc, thời lượng và %.</li></ol>
+    <div class="meo"><b>Hôm sau</b> làm tiếp việc đó: bấm <b>Bắt đầu việc này</b> lại, nhập mục tiêu mới và báo cáo % của ngày hôm đó.</div>`,!chuaDangNhap)}
+  ${muc("5. Tự nhập việc",`<ol>
+    <li>Bấm <b>+ Tự nhập việc</b> → điền tên việc, mã dự án (nếu có), từ ngày / đến ngày.</li>
+    <li>Làm ngay: nhập mục tiêu + giờ dự kiến → <b>Lưu &amp; chụp ảnh BẮT ĐẦU</b>. Làm sau: bấm <b>Chỉ lưu</b>.</li></ol>
+    <p>Việc tự nhập có nhãn <b>Tự nhập</b>. Nhập nhầm thì bấm <b>Xóa</b> (chỉ xóa được khi chưa chấm công lần nào).</p>`)}
+  ${muc("6. Quy định cần nhớ",`<ul>
+    <li>Giờ ghi công là <b>giờ máy chủ</b> lúc gửi ảnh, đổi giờ điện thoại không có tác dụng.</li>
+    <li>Chỉ nhận <b>ảnh chụp trực tiếp</b>: ảnh chụp trước lúc gửi quá <b>30 phút</b> bị từ chối; từ 5–30 phút vẫn nhận nhưng có cảnh báo.</li>
+    <li>Mỗi người chỉ làm <b>một việc một lúc</b>: muốn bắt đầu việc khác phải chụp KẾT THÚC việc đang làm.</li>
+    <li>Mục tiêu và % hoàn thành là <b>bắt buộc</b>; quản lý xem và chấm sao từng lần làm việc.</li></ul>`)}
+  ${muc("7. Gặp lỗi thì làm gì",`<ul>
+    <li><b>"Không kết nối được máy chủ"</b>: kiểm tra sóng / wifi rồi chụp lại. Ảnh chụp trong vòng 30 phút vẫn gửi được.</li>
+    <li><b>"Ảnh chụp cách đây … phút"</b>: ảnh cũ, bấm chụp lại ảnh mới.</li>
+    <li><b>"Bạn đang làm … — chụp KẾT THÚC việc đó trước"</b>: kết thúc việc đang làm ở khung ĐANG LÀM.</li>
+    <li><b>"Tài khoản chưa gắn hồ sơ nhân viên"</b>: báo quản lý gắn hồ sơ.</li>
+    <li><b>Sai email / mật khẩu</b>: kiểm tra lại; mới đăng ký thì chờ duyệt.</li>
+    <li>Chụp nhầm việc: báo quản lý <b>hủy phiên</b> để chụp lại.</li></ul>`)}
+  ${ql?muc("8. Dành cho quản lý",`<ul>
+    <li><b>Duyệt đăng ký:</b> tab Quản lý → khung đỏ "Đăng ký chờ duyệt" → chọn vai trò, gắn hồ sơ có sẵn hoặc tạo mới → <b>Duyệt</b> / <b>Từ chối</b>.</li>
+    <li><b>Giao việc:</b> khung "Giao việc" → chọn người, tên việc, mã dự án, ngày → <b>Giao việc</b>. Nhân viên thấy ngay.</li>
+    <li><b>Bảng chấm công:</b> chọn khoảng ngày / nhân viên; mỗi người có tổng giờ, % TB, sao TB, số lần chờ đánh giá.</li>
+    <li><b>Đánh giá:</b> mỗi lần làm việc đã xong → chọn sao 1–5 + nhận xét → <b>Lưu đánh giá</b> (sửa lại được).</li>
+    <li><b>Xem ảnh:</b> bấm ảnh nhỏ để phóng to; link <b>☁ Drive</b> mở bản trên Google Drive.</li>
+    <li><b>Xuất Excel:</b> nút <b>Xuất Excel</b> theo khoảng ngày đang chọn.</li>
+    <li><b>Hủy phiên</b> (CEO / Admin): xóa lần chấm công nhầm để nhân viên chụp lại; ảnh trên Drive vào Thùng rác.</li>
+    <li><b>☁ Google Drive:</b> xem số ảnh chờ chép; bấm "Đẩy ảnh còn thiếu lên Drive" nếu có lỗi.</li></ul>`):""}
+  ${chuaDangNhap?`<button class="btn big" data-act="toLogin" style="margin-top:6px">Về trang đăng nhập</button>`:""}
+  </div></div>`;
 }
 function viewDangKy(){
   return `<div class="panel r" style="margin-top:14px"><h2>Đăng ký nhân viên</h2>
@@ -205,10 +268,10 @@ function sesRow(r,adm){
 }
 function viewViec(){
   const me=S.me;if(!me)return `<div class="panel r" style="margin-top:14px"><p class="note">Đang tải…</p></div>`;
-  const top=me.quan_ly?"":`<div style="text-align:right;margin:8px 0"><button class="btn gh sm" data-act="out">Đăng xuất</button></div>`;
-  if(!me.nhan_vien)return top+`<div class="panel r" style="margin-top:14px"><div class="err">Tài khoản ${h(me.email)} chưa gắn hồ sơ nhân viên — báo CEO / Admin gắn trước khi chấm công.</div></div>`;
+  const top="";
+  if(!me.nhan_vien)return top+`<div class="panel"><div class="err">Tài khoản ${h(me.email)} chưa gắn hồ sơ nhân viên — báo CEO / Admin gắn trước khi chấm công.</div></div>`;
   const mo=me.dang_mo;
-  let s=top+`<div class="panel${me.quan_ly?"":" r"}"${me.quan_ly?"":' style="margin-top:14px"'}>`;
+  let s=top+`<div class="panel">`;
   if(mo)s+=`<div class="open"><div class="note">ĐANG LÀM</div><h2 style="margin:2px 0 6px">${h(mo.ten_cong_viec)}</h2>
     <div class="el" data-since="${isoMs(mo.bat_dau_luc)}">${live(nowSv()-isoMs(mo.bat_dau_luc))}</div>
     <div class="note" style="margin-bottom:6px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}${mo.gio_du_kien_den?` · dự kiến xong ${h(mo.gio_du_kien_den)}`:""}</div>
@@ -347,6 +410,7 @@ document.addEventListener("click",async e=>{
   else if(a==="driveSync"){busy("Đang chép ảnh lên Drive…");
     try{const r=await (await api("/cham-cong-anh/drive/dong-bo",{method:"POST"})).json();toast(r.loi?"Chép được "+r.da_day+" ảnh, còn lỗi: "+r.loi:"Đã chép "+r.da_day+" ảnh lên Drive");loadDrive();loadDs();}
     catch(err){toast(err.message);}finally{busy("");}}
+  else if(a==="toHd"){e.preventDefault();S.view="hd";S.err="";render();window.scrollTo(0,0);}
   else if(a==="toDk"){S.view="dangky";S.err="";render();}
   else if(a==="toLogin"){S.view="login";S.err="";render();}
   else if(a==="dkDuyet"){const id=t.dataset.id,hs=$("dkHs"+id).value;busy("Đang duyệt…");
