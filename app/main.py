@@ -172,6 +172,32 @@ def chup_anh_sw():
                         headers=_NO_CACHE)
 
 
+# --- Cài "Chấm công SV" (/cham-cong) như app trên điện thoại / máy tính: manifest, icon riêng, service worker ---
+_PWA_CHAM_CONG = {"manifest.webmanifest": ("cham-cong.webmanifest", "application/manifest+json"),
+                  "icon-192.png": ("cc-icon-192.png", "image/png"),
+                  "icon-512.png": ("cc-icon-512.png", "image/png"),
+                  "icon-maskable-512.png": ("cc-icon-maskable-512.png", "image/png"),
+                  "apple-touch-icon.png": ("cc-apple-touch-icon.png", "image/png"),
+                  "favicon.png": ("cc-favicon-64.png", "image/png")}
+
+
+@app.get("/cham-cong/{ten}")
+def cham_cong_pwa(ten: str):
+    if ten not in _PWA_CHAM_CONG:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Không có tệp này")
+    tep, loai = _PWA_CHAM_CONG[ten]
+    return FileResponse(os.path.join(_PWA_DIR, tep), media_type=loai,
+                        headers=_NO_CACHE if ten.endswith(".webmanifest") else {"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/cham-cong-sw.js")
+def cham_cong_sw():
+    """Service worker đặt ở gốc site để đăng ký scope '/cham-cong' (trang không có dấu / cuối)."""
+    return FileResponse(os.path.join(_PWA_DIR, "cham-cong-sw.js"), media_type="text/javascript; charset=utf-8",
+                        headers=_NO_CACHE)
+
+
 @app.get("/so-tay-quy-che")
 def so_tay_quy_che():
     """Tải Sổ tay quy chế công ty (bản Word) cho mọi người tham khảo."""
