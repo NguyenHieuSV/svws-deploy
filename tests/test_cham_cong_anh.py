@@ -457,3 +457,30 @@ def test_ngay_le_chi_ceo_va_tang_ca_chu_nhat(db_cong):
     assert (ot.loai, float(ot.so_gio)) == ("OT_CUOI_TUAN", 3.0)
     ds = cc.danh_sach("2026-12-01", "2026-12-06", None, db, nd=ceo)
     assert ds["tong"][0]["gio_tang_ca"] == 3.0
+
+
+def test_tang_ca_tu_anh_bao_nhom_chat(db_cong, monkeypatch):
+    db = db_cong
+    an = db.get(m.NguoiDung, 1)
+    gui = []
+
+    class _Chat:
+        def gui_phong(self, text):
+            gui.append(text)
+            return {"ok": True}
+    import app.chat_gateway as cg
+    monkeypatch.setattr(cg, "dang_bat", lambda: True)
+    monkeypatch.setattr(cg, "lay_chat_provider", lambda: _Chat())
+    db.gio["t"] = datetime(2026, 11, 30, 15, 0, 0)                     # thứ 2, 15:00 → 17:00: không tăng ca
+    r = _bd(db, 1, an)
+    db.gio["t"] = datetime(2026, 11, 30, 17, 5, 0)
+    assert _kt(db, r["id"], an)["chat_tang_ca"] is None and gui == []
+    db.gio["t"] = datetime(2026, 11, 30, 17, 30, 0)                    # 17:30 → 19:45: 2.25h ngoài giờ
+    r2 = _bd(db, 2, an, gio_tu="17:30", gio_den="19:30", muc_tieu="Đi ống xong khu bể")
+    db.gio["t"] = datetime(2026, 11, 30, 19, 45, 0)
+    k = _kt(db, r2["id"], an, phan_tram="90")
+    assert k["chat_tang_ca"] == {"ok": True} and len(gui) == 1
+    tin = gui[0]
+    # khung giờ gộp cả 5 phút ngoài giờ của phiên trước (17:00–17:05) → 17:00–19:45, tổng 2h20 làm tròn xuống 2.25h
+    assert "TĂNG CA (chấm công ảnh) — Nguyễn Văn An" in tin and "Ngày 30/11: 2.25h (ngày thường) · 17:00–19:45" in tin
+    assert "Đi ống PVC — hoàn thành 90%" in tin and "CHỜ DUYỆT" in tin

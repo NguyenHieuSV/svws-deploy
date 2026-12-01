@@ -374,11 +374,21 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
     if gc:
         r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
     ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r), "phan_tram": pt})
-    bo_qua = _noi_app_chinh(db, nv.id, cong.cac_ngay_cua(r))
+    kq_ot: dict = {}
+    bo_qua = _noi_app_chinh(db, nv.id, cong.cac_ngay_cua(r), ket_qua=kq_ot)
     db.commit()
     _hen_dong_bo(bg)
+    tham_so = (nv.ho_ten, kq_ot.get("moi", []), r.ten_cong_viec, r.phan_tram, r.muc_tieu)
+    if not tham_so[1]:
+        chat = None
+    elif bg is not None:                                      # gửi nền sau khi trả kết quả — không làm chậm điện thoại
+        bg.add_task(_bao_nhom_tang_ca, *tham_so)
+        chat = {"hen_gui": True}
+    else:
+        chat = _bao_nhom_tang_ca(*tham_so)
     out = _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id, _le_cua(db, [r]))
     out["canh_bao_cong"] = bo_qua
+    out["chat_tang_ca"] = chat
     return out
 
 
@@ -635,17 +645,35 @@ def dong_bo_drive(db: Session | None = None, gioi_han: int = DRIVE_MOI_LAN) -> d
         return {"bat": True, "da_day": da, "loi": loi}
 
 
-def _noi_app_chinh(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> list[str]:
-    """Ghi giờ vào/ra + tăng ca sang app chính trong SAVEPOINT — lỗi ở đây không chặn chấm công."""
+def _noi_app_chinh(db: Session, nv_id: int, cac_ngay, gop: bool = True, ket_qua: dict | None = None) -> list[str]:
+    """Ghi giờ vào/ra + tăng ca sang app chính trong SAVEPOINT — lỗi ở đây không chặn chấm công.
+    ket_qua (nếu truyền) nhận thêm "moi" = các dòng tăng ca vừa tạo / đổi giờ (để báo nhóm Chat)."""
     sp = db.begin_nested()
     try:
         ket = cong.dong_bo_ngay(db, nv_id, cac_ngay, gop=gop)
         sp.commit()
+        if ket_qua is not None:
+            ket_qua["moi"] = ket.get("moi", [])
         return ket["bo_qua"]
     except Exception as e:                                    # noqa: BLE001
         sp.rollback()
         print(f"[CHAM_CONG_ANH] Nối app chính lỗi: {type(e).__name__}: {e}")
         return []
+
+
+def _bao_nhom_tang_ca(ho_ten: str, moi: list, ten_viec=None, phan_tram=None, muc_tieu=None) -> dict | None:
+    """Báo lên NHÓM Google Chat như khi NV tự đăng ký tăng ca trước đây — nuốt lỗi, không ảnh hưởng chấm công."""
+    if not moi:
+        return None
+    try:
+        from ..chat_gateway import dang_bat, lay_chat_provider
+        if not dang_bat():
+            return None
+        lay_chat_provider().gui_phong(cong.tin_tang_ca(ho_ten, moi, ten_viec, phan_tram, muc_tieu))
+        return {"ok": True}
+    except Exception as e:                                    # noqa: BLE001
+        print(f"[CHAM_CONG_ANH] Không gửi được tin tăng ca: {type(e).__name__}: {e}")
+        return {"loi": "gui_chat_hong"}
 
 
 def _le_cua(db, rows) -> dict:
