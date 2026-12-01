@@ -640,7 +640,10 @@ def ds_working_time(thang: str | None = None, db: Session = Depends(get_db),
     # Bảng kiểm soát (tổng hợp theo NV) chỉ dành cho CEO / ADMIN / Trưởng P. Quản lý nội bộ
     if (nd.vai_tro.ma if nd.vai_tro else "").upper() not in ("CEO", "ADMIN", "TP_QLNB"):
         tong_hop = []
-    return {"thang": thang, "danh_sach": danh_sach, "tong_hop": tong_hop, "cho_duyet": cho_duyet}
+    # duoc_duyet: người xem có quyền DUYỆT Working time không — app điện thoại /cham-cong chỉ hiện nút Duyệt khi True
+    duoc_duyet = THU_BAC.get(muc_cua(db, nd.vai_tro_id, MODULE_WT), 0) >= THU_BAC["DUYET"]
+    return {"thang": thang, "danh_sach": danh_sach, "tong_hop": tong_hop, "cho_duyet": cho_duyet,
+            "duoc_duyet": duoc_duyet}
 
 
 @router.post("/working-time", status_code=201)
