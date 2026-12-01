@@ -71,6 +71,9 @@ app/
                    cau_hinh, dich_vu_kt, quet_mail, doc_anh_bcvh
 training.py        module Đào tạo /training (SQLModel, tự chứa) — giao diện static/training/index.html
 svws_registry/     module Design Registry /registry (chuẩn 3D Design & sổ đăng ký thiết kế, gọi Claude API phía server)
+app/routers/tao_3d.py + app/tk3d_builder.py   app «Tạo 3D Design» /tao-3d (mig 176): form thông số → lắp file 3D Design từ
+                   GÓI MẪU zip (engine kit, tools/dong_goi_mau.py — lưu kho tệp, KHÔNG đưa mã kit vào repo công khai)
+                   → kho tệp + Google Drive DRIVE_3D_DESIGN_FOLDER_ID/<mã TK>/; tuỳ chọn AI đọc SOW điền thông số
 static/            pwa/ (manifest, service worker), chup-anh.html, training/
 svws_app.html      giao diện chính; huong_dan.html; so_tay_quy_che.docx → quy_che_toan_van.json
                    (sinh bằng scripts/tach_quy_che.py)

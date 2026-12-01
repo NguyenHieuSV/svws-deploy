@@ -26,6 +26,15 @@ def thu_muc_goc() -> str:
     return (settings.drive_cham_cong_folder_id or "").strip()
 
 
+def thu_muc_3d() -> str:
+    """🧊 Thư mục gốc lưu file do app «Tạo 3D Design» (/tao-3d) sinh ra — DRIVE_3D_DESIGN_FOLDER_ID."""
+    return (settings.drive_3d_design_folder_id or "").strip()
+
+
+def co_khoa() -> bool:
+    return bool(_khoa_raw())
+
+
 def _khoa_raw() -> str:
     return (settings.drive_service_account or settings.gchat_service_account or "").strip()
 
@@ -125,6 +134,27 @@ def tai_len(data: bytes, ten_file: str, cha_id: str, mime: str = "image/jpeg", m
             f"--{ranh_gioi}\r\nContent-Type: {mime}\r\n\r\n").encode() + data + f"\r\n--{ranh_gioi}--\r\n".encode()
     return _goi(_UPLOAD + "?uploadType=multipart&supportsAllDrives=true&fields=id", body, "POST",
                 f"multipart/related; boundary={ranh_gioi}")["id"]
+
+
+def tim_tep(ten: str, cha_id: str) -> str | None:
+    """File id của tệp (không phải thư mục) tên `ten` ngay trong `cha_id`, None nếu chưa có."""
+    ten = _ten_an_toan(ten, 200)
+    q = (f"name = '{ten.replace(chr(92), chr(92) * 2).replace(chr(39), chr(92) + chr(39))}' and "
+         f"'{cha_id}' in parents and mimeType != '{_FOLDER}' and trashed = false")
+    url = _API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "pageSize": 1, "corpora": "allDrives",
+                                               "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"})
+    f = _goi(url).get("files") or []
+    return f[0]["id"] if f else None
+
+
+def thay_noi_dung(file_id: str, data: bytes, mime: str, mo_ta: str = "") -> str:
+    """Ghi đè nội dung một tệp có sẵn (giữ nguyên id / link; Drive lưu bản cũ ở «Quản lý phiên bản»)."""
+    ranh_gioi = "svws" + uuid.uuid4().hex
+    meta = json.dumps({"description": mo_ta[:2000]} if mo_ta else {})
+    body = (f"--{ranh_gioi}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
+            f"--{ranh_gioi}\r\nContent-Type: {mime}\r\n\r\n").encode() + data + f"\r\n--{ranh_gioi}--\r\n".encode()
+    return _goi(f"{_UPLOAD}/{urllib.parse.quote(file_id)}?uploadType=multipart&supportsAllDrives=true&fields=id", body,
+                "PATCH", f"multipart/related; boundary={ranh_gioi}")["id"]
 
 
 def bo_vao_thung_rac(file_id: str):
