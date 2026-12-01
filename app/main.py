@@ -6,7 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from .routers import (auth, kho, ncc, du_an, ban_hang, ke_toan, tai_chinh,
                       nhan_su, cho_thue, crm, ban_hang_ext, ke_toan_quy, vay, quy_trich_lap,
                       cau_hinh, nhan_su_kpi, cho_thue_ops, dich_vu_kt, quet_mail,
-                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web)
+                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web,
+                      cham_cong_anh)
 from svws_registry import registry
 
 app = FastAPI(title="SVWS — Backend hợp nhất (9 module nghiệp vụ)")
@@ -16,7 +17,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"], expose_headers=["X-SVWS-Build"],
 )
 for r in (auth, kho, ncc, du_an, ban_hang, ke_toan, tai_chinh, nhan_su, cho_thue, crm, ban_hang_ext, ke_toan_quy, vay, quy_trich_lap, cau_hinh, nhan_su_kpi, cho_thue_ops, dich_vu_kt, quet_mail,
-                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web):
+                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web, cham_cong_anh):
     app.include_router(r.router)
 app.include_router(registry.router)
 
@@ -109,6 +110,17 @@ def chup_anh():
     if os.path.exists(_CHUP_ANH):
         return FileResponse(_CHUP_ANH, media_type="text/html; charset=utf-8", headers=_NO_CACHE)
     return {"he_thong": "SVWS", "trang_thai": "chua co trang chup anh"}
+
+
+_CHAM_CONG = os.path.join(os.path.dirname(__file__), "..", "static", "cham-cong.html")
+
+
+@app.get("/cham-cong")
+def cham_cong_trang():
+    """⏱ Trang điện thoại: chấm công theo tác vụ bằng ảnh (bắt đầu / kết thúc, giờ máy chủ) — mig 173."""
+    if os.path.exists(_CHAM_CONG):
+        return FileResponse(_CHAM_CONG, media_type="text/html; charset=utf-8", headers=_NO_CACHE)
+    return {"he_thong": "SVWS", "trang_thai": "chua co trang cham cong"}
 
 
 # --- Cài "BCVH SVWS" như app trên điện thoại (PWA): manifest, icon, service worker ---

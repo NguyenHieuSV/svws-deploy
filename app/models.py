@@ -2,7 +2,7 @@ from datetime import datetime, date, time
 from decimal import Decimal
 from sqlalchemy import String, BigInteger, Integer, Numeric, Date, Time, DateTime, ForeignKey, func
 from sqlalchemy.dialects.postgresql import ENUM as PGEnum, JSONB
-from sqlalchemy import Text, Boolean
+from sqlalchemy import Text, Boolean, Float
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -696,6 +696,51 @@ class GiaoViec(Base):
     tien_do: Mapped[Decimal | None] = mapped_column(Numeric(5, 1), nullable=True)
     hoan_thanh_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     nhac_lech_ngay: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class ChamCongAnh(Base):
+    """mig 173: ⏱ một PHIÊN làm việc theo tác vụ — ảnh + giờ MÁY CHỦ (giờ VN) lúc bắt đầu / kết thúc (app/routers/cham_cong_anh.py)."""
+    __tablename__ = "cham_cong_anh"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    giao_viec_id: Mapped[int | None] = mapped_column(ForeignKey("giao_viec.id", ondelete="SET NULL"), nullable=True)
+    nhan_vien_id: Mapped[int] = mapped_column(ForeignKey("nhan_vien.id", ondelete="CASCADE"))
+    ten_cong_viec: Mapped[str] = mapped_column(String(250))          # bản chụp — xóa việc không mất giờ công
+    ma_du_an: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    bat_dau_luc: Mapped[datetime] = mapped_column(DateTime)
+    anh_bat_dau: Mapped[str] = mapped_column(String(500))
+    bd_vi_do: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bd_kinh_do: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bd_sai_so: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bd_tuoi_anh: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    anh_ket_thuc: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    kt_vi_do: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kt_kinh_do: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kt_sai_so: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kt_tuoi_anh: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    drive_bd_id: Mapped[str | None] = mapped_column(String(100), nullable=True)     # ☁ bản sao Google Drive
+    drive_kt_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DangKyNhanVien(Base):
+    """mig 173: nhân viên TỰ ĐĂNG KÝ tài khoản ở /cham-cong (có EMAIL) — chờ CEO / Admin duyệt mới tạo nguoi_dung."""
+    __tablename__ = "dang_ky_nhan_vien"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ho_ten: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(150))
+    mat_khau_hash: Mapped[str] = mapped_column(String(255))
+    ma_nv: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    chuc_danh: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    so_dien_thoai: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    trang_thai: Mapped[str] = mapped_column(String(12), default="CHO_DUYET")     # CHO_DUYET | DA_DUYET | TU_CHOI
+    ly_do_tu_choi: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id", ondelete="SET NULL"), nullable=True)
+    nhan_vien_id: Mapped[int | None] = mapped_column(ForeignKey("nhan_vien.id", ondelete="SET NULL"), nullable=True)
+    duyet_boi: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id", ondelete="SET NULL"), nullable=True)
+    duyet_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class BaoCaoNhac(Base):
