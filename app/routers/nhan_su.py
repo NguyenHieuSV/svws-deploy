@@ -474,6 +474,9 @@ def import_cham_cong(thang: str, data: ChamCongImportVao, db: Session = Depends(
 
 
 # ===================== WORKING TIME & OVERTIME (BLLĐ 2019) =====================
+_WT_NHAN_ANH = "[Chấm công ảnh]"          # ghi chú dòng tăng ca do app chấm công ảnh tự ghi (app/cham_cong_anh_cong.py)
+_WT_TU_DONG = ("Tăng ca và giờ vào / ra được ghi TỰ ĐỘNG khi chụp ảnh bắt đầu / kết thúc ở app Chấm công tác vụ "
+               "(/cham-cong). Nhân viên chỉ đăng ký nghỉ phép ở đây; cần điều chỉnh tăng ca thì báo quản lý / HR.")
 _WT_OT = ("OT_THUONG", "OT_CUOI_TUAN", "OT_LE")
 _WT_NGHI = ("NGHI_PHEP", "KHONG_PHEP", "NGHI_LE",
             "VIEC_RIENG_CO_LUONG", "VIEC_RIENG_KHONG_LUONG", "NGHI_BU",
@@ -738,6 +741,9 @@ def bao_cao_ot(wt_id: int, data: BaoCaoOtVao, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy bản ghi tăng ca")
     if r.loai not in _WT_OT:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bản ghi này không phải tăng ca")
+    if (r.ghi_chu or "").startswith(_WT_NHAN_ANH):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Tăng ca này lấy giờ thực tế từ ảnh chấm công — không cần báo cáo lại")
     if r.trang_thai != "DA_DUYET":
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Chỉ báo cáo được tăng ca ĐÃ DUYỆT")
@@ -830,8 +836,8 @@ def sua_working_time(wt_id: int, data: WtSuaVao, db: Session = Depends(get_db),
 @router.put("/working-time/cua-toi/{wt_id}")
 def sua_dang_ky_cua_toi(wt_id: int, data: WtSuaVao, db: Session = Depends(get_db),
                         nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
-    """NV sửa đăng ký tăng ca CỦA MÌNH khi còn CHỜ DUYỆT (ngày / số giờ / lý do).
-    Đổi ngày thì loại OT tự tính lại theo lịch."""
+    """(Ngừng từ 01/12/2026) NV không tự sửa tăng ca — tăng ca ghi tự động từ app chấm công ảnh."""
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, _WT_TU_DONG)
     nv_id = _wt_nv_cua_toi(db, nd)
     r = db.get(NgayNghiOt, wt_id)
     if r is None:
@@ -904,9 +910,12 @@ def _wt_loai_ngay(d) -> str:
 @router.post("/working-time/dang-ky", status_code=201)
 def dang_ky_ot(data: DangKyOtVao, db: Session = Depends(get_db),
                nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
-    """NV tự đăng ký tăng ca cho CHÍNH MÌNH — vào hàng chờ duyệt (Đ107: OT phải có sự đồng ý).
-    Khai Từ giờ/ngày → Đến giờ/ngày: loại + số giờ TỰ TÍNH theo lịch; ca qua đêm tách 2 phần theo ngày."""
+    """NV tự đăng ký NGHỈ PHÉP cho chính mình (chờ duyệt).
+    ⏱ Từ 01/12/2026 (anh Hiếu): NV KHÔNG tự đăng ký tăng ca nữa — giờ vào/ra và tăng ca ghi TỰ ĐỘNG từ app chấm công
+    ảnh /cham-cong (app/cham_cong_anh_cong.py). HR / quản lý vẫn ghi tăng ca tay ở POST /working-time."""
     from datetime import timedelta
+    if (data.loai or "").upper() != "NGHI_PHEP":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, _WT_TU_DONG)
     nv_id = _wt_nv_cua_toi(db, nd)
     # ĐĂNG KÝ NGHỈ PHÉP tự phục vụ (chờ duyệt): Từ ngày → Đến ngày, bỏ Chủ nhật, mỗi ngày = 1 ngày phép
     if (data.loai or "").upper() == "NGHI_PHEP":
@@ -1056,6 +1065,8 @@ def huy_dang_ky_ot(wt_id: int, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy đăng ký của bạn")
     if r.trang_thai != "CHO_DUYET":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chỉ hủy được đăng ký còn chờ duyệt")
+    if r.loai in _WT_OT and (r.ghi_chu or "").startswith(_WT_NHAN_ANH):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, _WT_TU_DONG)
     from ..audit import ghi_audit
     ghi_audit(db, nd.id, "HUY_DK_OT", "ngay_nghi_ot", r.id,
               cu={"nhan_vien_id": r.nhan_vien_id,

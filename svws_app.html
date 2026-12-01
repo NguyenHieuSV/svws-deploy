@@ -16486,22 +16486,22 @@ async function wtWork(host){
     return `<tr><td>${r.ngay}</td><td><span class="badge ${lo[1]}">${lo[0]}</span></td><td class="num">${String(r.loai).indexOf('OT_')===0?_num(r.so_gio,1)+' giờ':_num(r.so_ngay||0,1)+' ngày'}</td>
     <td><span class="badge ${tt[1]}">${tt[0]}</span>${r.ly_do_tu_choi?`<div style="font-size:11px;color:#dc2626">${r.ly_do_tu_choi}</div>`:''}</td>
     <td style="font-size:12px">${r.ghi_chu||''}</td>
-    <td style="white-space:nowrap">${r.trang_thai==='CHO_DUYET'?`<button class="btn-sm ghost" title="Sửa đăng ký" onclick="wtSuaCuaToi(${r.id})">✏️</button> <button class="btn-sm ghost" style="color:var(--red)" title="Hủy đăng ký" onclick="wtHuyDangKy(${r.id})">🗑 Hủy</button>`:(laQTV()?`<button class="btn-sm ghost" title="Sửa (quyền quản trị — đồng bộ lại lương)" onclick="wtSuaWt(${r.id},'my')">✏️</button> <button class="btn-sm ghost" style="color:var(--red)" title="Xóa bản ghi" onclick="wtXoa(${r.id})">🗑</button>`:'')}</td></tr>`;}).join('');
-  const dangKy=`<div class="panel"><div class="panel-h"><h3>🙋 Đăng ký tăng ca / Nghỉ phép của tôi</h3>
+    <td style="white-space:nowrap">${r.trang_thai==='CHO_DUYET'&&r.loai==='NGHI_PHEP'?`<button class="btn-sm ghost" style="color:var(--red)" title="Hủy đăng ký" onclick="wtHuyDangKy(${r.id})">🗑 Hủy</button>`:r.trang_thai==='CHO_DUYET'?`<span style="font-size:11px;color:var(--muted)">${String(r.ghi_chu||'').indexOf('[Chấm công ảnh]')===0?'📷 tự động từ ảnh':'chờ duyệt'}</span>`:(laQTV()?`<button class="btn-sm ghost" title="Sửa (quyền quản trị — đồng bộ lại lương)" onclick="wtSuaWt(${r.id},'my')">✏️</button> <button class="btn-sm ghost" style="color:var(--red)" title="Xóa bản ghi" onclick="wtXoa(${r.id})">🗑</button>`:'')}</td></tr>`;}).join('');
+  const dangKy=`<div class="panel"><div class="panel-h"><h3>🙋 Đăng ký nghỉ phép của tôi</h3>
       <button class="btn-sm ghost" onclick="wtOtHuongDan()">📖 Hướng dẫn</button><div class="spacer"></div>
       <span style="font-size:12px;color:var(--muted)">Đã duyệt: <b>${_num(my.ot_thang,1)}h</b> OT tháng này /40h · <b>${_num(my.ot_nam,1)}h</b> năm /200h · phép <b>${_num(my.phep_nam||0,1)}</b>/12 ngày</span></div>
-    <div class="panel-b">${my._loi?`<div style="background:#fef2f2;border:1px solid #dc262666;border-radius:10px;margin:10px 18px;padding:12px 16px;color:#b91c1c;font-weight:600">⚠ ${my._loi}<div style="font-weight:400;font-size:12.5px;margin-top:4px;color:#7f1d1d">Chưa gắn hồ sơ thì không đăng ký tăng ca/nghỉ phép được và tên sẽ không hiển thị đúng — nhờ CEO/Admin mở <b>Nhân sự &amp; Lương → Hồ sơ lương</b>, bấm <b>🔑</b> ở dòng của bạn: chưa có tài khoản thì <b>Tạo tài khoản</b> (hệ tự gắn), đã có tài khoản thì <b>🔗 Gắn tài khoản có sẵn vào hồ sơ</b> với đúng email ở trên.</div></div>`:(()=>{
+    <div class="panel-b"><div style="background:#eff6ff;border:1px solid #2563eb33;border-radius:10px;margin:10px 18px 0;padding:10px 14px;font-size:13px">⏱ <b>Giờ vào / ra và tăng ca</b> được ghi <b>tự động</b> khi chụp ảnh bắt đầu / kết thúc ở app <a href="/cham-cong" target="_blank" rel="noopener"><b>Chấm công tác vụ</b></a> (ngoài 8:00–17:00 thứ 2–7, Chủ nhật, ngày lễ → tăng ca chờ duyệt). Ở đây chỉ đăng ký <b>nghỉ phép</b>.</div>${my._loi?`<div style="background:#fef2f2;border:1px solid #dc262666;border-radius:10px;margin:10px 18px;padding:12px 16px;color:#b91c1c;font-weight:600">⚠ ${my._loi}<div style="font-weight:400;font-size:12.5px;margin-top:4px;color:#7f1d1d">Chưa gắn hồ sơ thì không đăng ký tăng ca/nghỉ phép được và tên sẽ không hiển thị đúng — nhờ CEO/Admin mở <b>Nhân sự &amp; Lương → Hồ sơ lương</b>, bấm <b>🔑</b> ở dòng của bạn: chưa có tài khoản thì <b>Tạo tài khoản</b> (hệ tự gắn), đã có tài khoản thì <b>🔗 Gắn tài khoản có sẵn vào hồ sơ</b> với đúng email ở trên.</div></div>`:(()=>{
       const gioOpt=(a,b,sel)=>{let s='';for(let h=a;h<=b;h++)s+=`<option value="${h}" ${h===sel?'selected':''}>${h}:00</option>`;return s;};
       const hom=new Date().toISOString().slice(0,10);
       return `
       <div class="formrow" style="align-items:end">
-        <div class="f" id="dk_f_tu" style="max-width:100px"><label>Từ (giờ)</label><select id="dk_tu_gio" data-nocbx onchange="dkTinh()">${gioOpt(0,23,17)}</select></div>
+        <div class="f" id="dk_f_tu" style="max-width:100px;display:none"><label>Từ (giờ)</label><select id="dk_tu_gio" data-nocbx onchange="dkTinh()">${gioOpt(0,23,17)}</select></div>
         <div class="f" style="min-width:145px"><label>ngày</label><input type="date" id="dk_ngay" value="${hom}" onchange="const d=document.getElementById('dk_den_ngay');if(d&&(!d.value||d.value<this.value))d.value=this.value;dkTinh()"></div>
-        <div class="f" style="max-width:150px"><label>Đăng ký</label><select id="dk_dang_ky" data-nocbx onchange="dkDoiLoai()"><option value="TANG_CA">Tăng ca</option><option value="NGHI_PHEP">Nghỉ phép</option></select></div>
+        <div class="f" style="max-width:150px"><label>Đăng ký</label><select id="dk_dang_ky" data-nocbx onchange="dkDoiLoai()"><option value="NGHI_PHEP">Nghỉ phép</option></select></div>
         <div class="f" style="min-width:220px"><label>Loại (tự điền theo lịch & ngày lễ)</label><input id="dk_loai_tx" readonly style="background:var(--surface);cursor:default"></div>
       </div>
       <div class="formrow" style="align-items:end;padding-top:0">
-        <div class="f" id="dk_f_den" style="max-width:100px"><label>Đến (giờ)</label><select id="dk_den_gio" data-nocbx onchange="dkTinh()">${gioOpt(1,24,19)}</select></div>
+        <div class="f" id="dk_f_den" style="max-width:100px;display:none"><label>Đến (giờ)</label><select id="dk_den_gio" data-nocbx onchange="dkTinh()">${gioOpt(1,24,19)}</select></div>
         <div class="f" style="min-width:145px"><label>ngày</label><input type="date" id="dk_den_ngay" value="${hom}" onchange="dkTinh()"></div>
         <div class="f" style="max-width:130px"><label>Số giờ/ngày (tự tính)</label><input id="dk_gio_tx" readonly style="background:var(--surface);cursor:default"></div>
         <div class="f" style="flex:2"><label>Lý do / công việc</label><input id="dk_gc" placeholder="VD: hoàn thiện lắp đặt CT-RO-01"></div>
@@ -16530,7 +16530,8 @@ async function wtWork(host){
     const d0=new Date(r.ngay+'T00:00:00'); d0.setHours(den+8);
     return d0;};
   const otRows=otAll.map(r=>{
-    const daBc=!!r.bc_ot_luc;
+    const tuAnh=String(r.ghi_chu||'').indexOf('[Chấm công ảnh]')===0;   // giờ thực tế lấy từ ảnh chấm công
+    const daBc=!!r.bc_ot_luc||tuAnh;
     const treHan=!daBc&&new Date()>otHan(r);
     const kv=r._cua_toi||laQTV();
     const lo=WT_LOAI[r.loai]||[r.loai,'b-cho'];
@@ -16540,7 +16541,7 @@ async function wtWork(host){
       <td class="num"><b>${_num(r.so_gio,2)}h</b>${r.so_gio_dang_ky!=null&&Number(r.so_gio_dang_ky)!==Number(r.so_gio)?`<div style="font-size:11px;color:var(--muted)">đăng ký ${_num(r.so_gio_dang_ky,1)}h</div>`:''}</td>
       <td style="font-size:12px;max-width:280px">${_bcEscH(r.ket_qua_cv)||'—'}</td>
       <td style="font-size:12px">${_bcEscH(r.bc_ot_ghi_chu)||'—'}</td>
-      <td><span class="badge b-ok">✔ Đã báo cáo</span><div style="font-size:11px;color:var(--muted)">${String(r.bc_ot_luc).slice(0,16)}</div></td></tr>`;
+      <td>${tuAnh&&!r.bc_ot_luc?'<span class="badge b-ok">📷 Từ ảnh chấm công</span>':`<span class="badge b-ok">✔ Đã báo cáo</span><div style="font-size:11px;color:var(--muted)">${String(r.bc_ot_luc).slice(0,16)}</div>`}</td></tr>`;
     return `<tr${treHan?' class="qh"':''}><td style="white-space:nowrap">${r.ngay}${treHan?'<div style="font-size:11px;color:#dc2626">⚠ quá hạn 8h</div>':''}</td><td>${r.ho_ten||'Tôi'}</td>
       <td><span class="badge ${lo[1]}">${lo[0]}</span><div style="font-size:11px;color:var(--muted)">ĐK ${_num(r.so_gio,1)}h</div></td>
       <td style="white-space:nowrap"><input type="time" id="otr_tu_${r.id}" style="width:92px;padding:4px" ${kv?'':'disabled'}> → <input type="time" id="otr_den_${r.id}" style="width:92px;padding:4px" ${kv?'':'disabled'}></td>
@@ -16548,7 +16549,7 @@ async function wtWork(host){
       <td><input id="otr_kq_${r.id}" placeholder="kết quả công việc chi tiết" style="width:100%;padding:5px 8px" ${kv?'':'disabled'}></td>
       <td><input id="otr_gc_${r.id}" placeholder="ghi chú" style="width:100%;padding:5px 8px" ${kv?'':'disabled'}></td>
       <td>${kv?`<button class="btn-sm" onclick="wtOtHoanThanh(${r.id})">✅ Hoàn thành</button>`:'<span style="color:var(--muted)">chờ báo cáo</span>'}</td></tr>`;}).join('');
-  const otPanel=otAll.length?`<div class="panel" style="border:1px solid #2563eb44"><div class="panel-h"><h3>⏱ Overtime Report — báo cáo tăng ca thực tế${otAll.filter(r=>!r.bc_ot_luc).length?` <span class="badge b-cho">${otAll.filter(r=>!r.bc_ot_luc).length} chờ báo cáo</span>`:''}</h3></div>
+  const otPanel=otAll.length?`<div class="panel" style="border:1px solid #2563eb44"><div class="panel-h"><h3>⏱ Overtime Report — báo cáo tăng ca thực tế${otAll.filter(r=>!r.bc_ot_luc&&String(r.ghi_chu||'').indexOf('[Chấm công ảnh]')!==0).length?` <span class="badge b-cho">${otAll.filter(r=>!r.bc_ot_luc&&String(r.ghi_chu||'').indexOf('[Chấm công ảnh]')!==0).length} chờ báo cáo</span>`:''}</h3></div>
     <div class="panel-b"><table><thead><tr><th>Ngày</th><th>Nhân viên</th><th>Loại (giờ đăng ký)</th><th>Bắt đầu → Kết thúc thực tế</th><th class="num">Giờ thực tế</th><th>Kết quả công việc chi tiết</th><th>Ghi chú</th><th>Hoàn thành</th></tr></thead>
     <tbody>${otRows}</tbody></table>
     <div class="note" style="margin-top:8px;color:var(--muted)">Sau khi tăng ca được duyệt, người tăng ca phải báo cáo <b>trễ nhất 8 giờ sau khi kết thúc</b>. Bấm <b>✅ Hoàn thành</b>: giờ THỰC TẾ thay giờ đăng ký trong <b>Chi tiết ghi nhận</b> và bảng lương tính theo số thực (giờ đăng ký vẫn lưu để đối chiếu).</div></div></div>`:'';
