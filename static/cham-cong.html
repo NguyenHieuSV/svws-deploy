@@ -87,6 +87,18 @@ h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0}
 <div class="ov" id="busy" hidden><div class="busy" id="busyMsg">Đang xử lý…</div></div>
 <div class="toast" id="toast" hidden></div>
 <script>
+/* 🛟 Tự cứu màn hình trống (01/12/2026): 5 giây sau khi mở mà khung nội dung vẫn trống (lỗi script, bản trang cũ trong
+   bộ nhớ đệm, máy chủ đang triển khai…) → hiện lý do + nút «Tải lại» xoá bộ đệm app rồi tải bản mới. */
+window.__loi=[];addEventListener("error",function(e){__loi.push((e.message||"Lỗi tải trang")+(e.lineno?" (dòng "+e.lineno+")":""));});
+window.__taiLai=function(){var x=[];try{if(window.caches)x.push(caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n);}));}));}catch(e){}
+  try{if(navigator.serviceWorker)x.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(g){return g.unregister();}));}));}catch(e){}
+  Promise.all(x).catch(function(){}).then(function(){location.replace(location.pathname+"?t="+Date.now());});};
+setTimeout(function(){var a=document.getElementById("app");if(!a||a.innerHTML.replace(/\s/g,""))return;
+  var l=__loi.length?"Lỗi: "+__loi.join("; ").replace(/[<>&]/g,""):"Mạng chậm hoặc trang chưa tải xong.";
+  a.innerHTML='<div class="panel r" style="margin-top:14px"><h2>Trang chưa hiện được</h2><p class="note">'+l+'</p>'
+    +'<button class="btn big" onclick="__taiLai()">Tải lại</button><p class="note" style="margin-top:10px">Vẫn không được: đóng hẳn app (vuốt lên để tắt) rồi mở lại, hoặc mở link bằng Safari / Chrome.</p></div>';},5000);
+</script>
+<script>
 {
 const $=id=>document.getElementById(id);
 const h=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
