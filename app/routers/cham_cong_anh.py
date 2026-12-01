@@ -24,6 +24,9 @@ Quyền:
   • KẾ HOẠCH & BÁO CÁO TRONG NGÀY (anh Hiếu 01/12/2026, mig 174): chụp BẮT ĐẦU kèm mục tiêu + giờ dự kiến từ… đến…;
     chụp KẾT THÚC kèm % hoàn thành mục tiêu trong ngày + tự đánh giá; quản lý chấm sao 1–5 + nhận xét
     (POST /cham-cong-anh/{id}/danh-gia). Hôm sau làm tiếp = phiên mới, báo cáo lại từ đầu.
+  • 🔗 NỐI APP CHÍNH (anh Hiếu 01/12/2026, mig 175 — app/cham_cong_anh_cong.py): mỗi lần chụp tự ghi giờ vào / ra sang
+    bảng cham_cong và tăng ca (ngoài 8–17h thứ 2–7 / Chủ nhật / ngày lễ) sang Working time ở trạng thái CHỜ DUYỆT.
+    Ngày lễ quản lý ở bảng ngay_le (GET/POST/DELETE /cham-cong-anh/ngay-le).
 """
 import io
 import time as _time
@@ -37,12 +40,12 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from .. import drive_gateway, luu_tru
+from .. import cham_cong_anh_cong as cong, drive_gateway, luu_tru
 from ..audit import ghi_audit
 from ..database import get_db
 from ..deps import lay_nguoi_dung_hien_tai, nhan_vien_id_cua
 from ..dong_dau_anh import dong_dau
-from ..models import BaoCaoNgay, ChamCongAnh, DangKyNhanVien, GiaoViec, NguoiDung, NhanVien, VaiTro
+from ..models import BaoCaoNgay, ChamCong, ChamCongAnh, DangKyNhanVien, GiaoViec, NgayLe, NguoiDung, NhanVien, VaiTro
 from ..security import bam_mat_khau
 from ..nhac_viec_service import gio_hien_tai
 from ..rbac import THU_BAC, muc_cua
@@ -187,7 +190,12 @@ def _phut(r: ChamCongAnh):
     return round((r.ket_thuc_luc - r.bat_dau_luc).total_seconds() / 60) if r.ket_thuc_luc else None
 
 
-def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False) -> dict:
+def _tang_ca(r: ChamCongAnh, le) -> list[dict]:
+    t = cong.phut_tang_ca_phien(r, le or ())
+    return [{"loai": k, "ten": cong.TEN_OT[k], "gio": cong._gio_tron(v)} for k, v in t.items() if cong._gio_tron(v) > 0]
+
+
+def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None) -> dict:
     gps = lambda la, lo, ss: {"vi_do": la, "kinh_do": lo, "sai_so": ss} if la is not None else None
     return {"id": r.id, "giao_viec_id": r.giao_viec_id, "nhan_vien_id": r.nhan_vien_id, "ho_ten": ho_ten, "ma_nv": ma_nv,
             "ten_cong_viec": r.ten_cong_viec, "ma_du_an": r.ma_du_an,
@@ -199,7 +207,8 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False) -> dict:
             "drive_bat_dau": drive_gateway.link_tep(r.drive_bd_id), "drive_ket_thuc": drive_gateway.link_tep(r.drive_kt_id),
             "muc_tieu": r.muc_tieu, "gio_du_kien_tu": r.gio_du_kien_tu, "gio_du_kien_den": r.gio_du_kien_den,
             "phan_tram": r.phan_tram, "tu_danh_gia": r.tu_danh_gia, "ql_sao": r.ql_sao, "ql_nhan_xet": r.ql_nhan_xet,
-            "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None}
+            "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None,
+            "tang_ca": _tang_ca(r, le)}
 
 
 @router.get("/gio")
@@ -233,8 +242,10 @@ def cua_toi(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dun
                     "so_phien": tong.get(g.id, 0), "tong_phut": phut.get(g.id, 0)} for g in gv]
     mo = phien.filter(ChamCongAnh.ket_thuc_luc.is_(None)).first()
     tu_all = _tu_nhap_map(db, [r.giao_viec_id for r in phien.limit(20).all()] + ([mo.giao_viec_id] if mo else []))
-    out["dang_mo"] = _ra(mo, nv.ho_ten, nv.ma, tu_all.get(mo.giao_viec_id) == nd.id) if mo else None
-    out["gan_day"] = [_ra(r, nv.ho_ten, nv.ma, tu_all.get(r.giao_viec_id) == nd.id) for r in phien.limit(20).all()]
+    gan = phien.limit(20).all()
+    le = _le_cua(db, gan + ([mo] if mo else []))
+    out["dang_mo"] = _ra(mo, nv.ho_ten, nv.ma, tu_all.get(mo.giao_viec_id) == nd.id, le) if mo else None
+    out["gan_day"] = [_ra(r, nv.ho_ten, nv.ma, tu_all.get(r.giao_viec_id) == nd.id, le) for r in gan]
     return out
 
 
@@ -331,6 +342,7 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     db.add(r); db.flush()
     r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None})
+    _noi_app_chinh(db, nv.id, [luc.date()])
     db.commit()
     _hen_dong_bo(bg)
     return _ra(r, nv.ho_ten, nv.ma, g.nguoi_giao == nd.id)
@@ -362,9 +374,12 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
     if gc:
         r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
     ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r), "phan_tram": pt})
+    bo_qua = _noi_app_chinh(db, nv.id, cong.cac_ngay_cua(r))
     db.commit()
     _hen_dong_bo(bg)
-    return _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id)
+    out = _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id, _le_cua(db, [r]))
+    out["canh_bao_cong"] = bo_qua
+    return out
 
 
 class DanhGiaVao(BaseModel):
@@ -437,6 +452,7 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
     d1, d2 = _khoang(tu, den)
     rows = _phien_khoang(db, d1, d2, nhan_vien_id)
     tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
+    le = cong.ngay_le_trong(db, d1 - timedelta(days=1), d2 + timedelta(days=1))
     tong = {}
     for r, nv in rows:
         t = tong.setdefault(nv.id, {"nhan_vien_id": nv.id, "ho_ten": nv.ho_ten, "ma_nv": nv.ma,
@@ -445,6 +461,7 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
         t["dang_mo"] += r.ket_thuc_luc is None
         t["tong_phut"] += _phut(r) or 0
         t["canh_bao"] += bool(_canh_bao(r))
+        t["gio_tang_ca"] = round(t.get("gio_tang_ca", 0) + sum(x["gio"] for x in _tang_ca(r, le)), 2)
         if r.phan_tram is not None:
             t.setdefault("_pt", []).append(r.phan_tram)
         if r.ql_sao:
@@ -458,8 +475,8 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
         if r.ket_thuc_luc and not r.ql_sao:
             tong[nv.id]["cho_danh_gia"] += 1
     return {"tu": str(d1), "den": str(d2),
-            "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id)
-                      for r, nv in rows[:500]],
+            "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id,
+                          le) for r, nv in rows[:500]],
             "tong": sorted(tong.values(), key=lambda x: x["ho_ten"]), "so_phien": len(rows)}
 
 
@@ -472,12 +489,14 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
     d1, d2 = _khoang(tu, den)
     rows = _phien_khoang(db, d1, d2, nhan_vien_id)
     tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
+    le = cong.ngay_le_trong(db, d1 - timedelta(days=1), d2 + timedelta(days=1))
     wb = Workbook(); ws = wb.active; ws.title = "Cham cong tac vu"
     ws.append([f"BẢNG CHẤM CÔNG THEO TÁC VỤ — {d1:%d/%m/%Y} đến {d2:%d/%m/%Y} (giờ máy chủ, GMT+7)"])
     ws["A1"].font = Font(bold=True, size=13)
     tieu_de = ["Ngày", "Mã NV", "Họ tên", "Công việc", "Nguồn việc", "Mã dự án", "Bắt đầu", "Kết thúc", "Thời lượng (phút)",
                "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú", "Ảnh BĐ (Drive)", "Ảnh KT (Drive)",
-               "Mục tiêu trong ngày", "Giờ dự kiến", "% hoàn thành", "Tự đánh giá", "Quản lý (sao)", "Nhận xét quản lý"]
+               "Mục tiêu trong ngày", "Giờ dự kiến", "% hoàn thành", "Tự đánh giá", "Quản lý (sao)", "Nhận xét quản lý",
+               "Tăng ca (giờ)", "Loại tăng ca"]
     ws.append(tieu_de)
     for c in ws[2]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="12304F")
@@ -491,7 +510,9 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
                    "; ".join(_canh_bao(r)), r.ghi_chu or "",
                    "Mở ảnh" if r.drive_bd_id else "", "Mở ảnh" if r.drive_kt_id else "",
                    r.muc_tieu or "", f"{r.gio_du_kien_tu}–{r.gio_du_kien_den}" if r.gio_du_kien_tu else "",
-                   r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or ""])
+                   r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or "",
+                   sum(x["gio"] for x in _tang_ca(r, le)) or None,
+                   ", ".join(f'{x["gio"]:g}h {x["ten"]}' for x in _tang_ca(r, le))])
         for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
             if fid:
                 ws.cell(ws.max_row, cot).hyperlink = drive_gateway.link_tep(fid)
@@ -499,7 +520,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
         ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
         ws.cell(ws.max_row, 9).number_format = "#,##0"
         ws.cell(ws.max_row, 10).number_format = "#,##0.00"
-    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14, 40, 13, 12, 40, 12, 40), start=1):
+    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14, 40, 13, 12, 40, 12, 40, 12, 22), start=1):
         ws.column_dimensions[ws.cell(2, i).column_letter].width = w
     for row in ws.iter_rows(min_row=3):
         for c in row:
@@ -533,7 +554,20 @@ def huy_phien(cc_id: int, db: Session = Depends(get_db), nd: NguoiDung = Depends
     drive_ids = [x for x in (r.drive_bd_id, r.drive_kt_id) if x]
     ghi_audit(db, nd.id, "XOA", "cham_cong_anh", r.id,
               cu={"nv": r.nhan_vien_id, "viec": r.ten_cong_viec, "bat_dau": str(r.bat_dau_luc), "ket_thuc": str(r.ket_thuc_luc)})
-    db.delete(r); db.commit()
+    nv_huy, ngay_huy = r.nhan_vien_id, cong.cac_ngay_cua(r)
+    vao_huy, ra_huy = r.bat_dau_luc.time(), (r.ket_thuc_luc.time() if r.ket_thuc_luc else None)
+    db.delete(r); db.flush()
+    _noi_app_chinh(db, nv_huy, ngay_huy, gop=False)
+    for d in ngay_huy:                                        # ngày không còn ảnh nào → bỏ giờ vào/ra do phiên hủy ghi
+        if not db.query(ChamCongAnh.id).filter(ChamCongAnh.nhan_vien_id == nv_huy,
+                                               func.date(ChamCongAnh.bat_dau_luc) == d).first():
+            cc_ = db.query(ChamCong).filter_by(nhan_vien_id=nv_huy, ngay=d).first()
+            if cc_ is not None:
+                if cc_.gio_vao == vao_huy:
+                    cc_.gio_vao = None
+                if ra_huy is not None and cc_.gio_ra == ra_huy:
+                    cc_.gio_ra = None
+    db.commit()
     for x in refs:
         try:
             luu_tru.xoa(x)
@@ -601,6 +635,24 @@ def dong_bo_drive(db: Session | None = None, gioi_han: int = DRIVE_MOI_LAN) -> d
         return {"bat": True, "da_day": da, "loi": loi}
 
 
+def _noi_app_chinh(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> list[str]:
+    """Ghi giờ vào/ra + tăng ca sang app chính trong SAVEPOINT — lỗi ở đây không chặn chấm công."""
+    sp = db.begin_nested()
+    try:
+        ket = cong.dong_bo_ngay(db, nv_id, cac_ngay, gop=gop)
+        sp.commit()
+        return ket["bo_qua"]
+    except Exception as e:                                    # noqa: BLE001
+        sp.rollback()
+        print(f"[CHAM_CONG_ANH] Nối app chính lỗi: {type(e).__name__}: {e}")
+        return []
+
+
+def _le_cua(db, rows) -> dict:
+    ds = [r.bat_dau_luc.date() for r in rows if r] + [r.ket_thuc_luc.date() for r in rows if r and r.ket_thuc_luc]
+    return cong.ngay_le_trong(db, min(ds), max(ds)) if ds else {}
+
+
 def _hen_dong_bo(bg):
     if bg is not None and drive_gateway.dang_bat():
         bg.add_task(dong_bo_drive)
@@ -625,6 +677,62 @@ def day_bu_drive(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguo
     if not drive_gateway.dang_bat():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa cấu hình Drive (DRIVE_CHAM_CONG_FOLDER_ID + Service Account)")
     return dong_bo_drive(gioi_han=100)
+
+
+# ---------------- 📅 NGÀY LỄ — làm việc ngày lễ tính tăng ca OT_LE ----------------
+class NgayLeVao(BaseModel):
+    ngay: date
+    ten: str
+
+
+def _tinh_lai_ngay(db: Session, d: date):
+    """Thêm / bỏ ngày lễ → tính lại tăng ca của mọi NV có chấm công ảnh chạm ngày đó."""
+    nvs = {nv for (nv,) in db.query(ChamCongAnh.nhan_vien_id).filter(
+        ChamCongAnh.bat_dau_luc < datetime.combine(d + timedelta(days=1), time.min),
+        ChamCongAnh.bat_dau_luc >= datetime.combine(d - timedelta(days=2), time.min)).distinct().all()}
+    for nv in nvs:
+        _noi_app_chinh(db, nv, [d])
+    return len(nvs)
+
+
+@router.get("/ngay-le")
+def ds_ngay_le(nam: int | None = None, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _can_quan_ly(db, nd)
+    nam = nam or gio_hien_tai().year
+    rows = db.query(NgayLe).filter(NgayLe.ngay >= date(nam, 1, 1), NgayLe.ngay <= date(nam, 12, 31)).order_by(NgayLe.ngay).all()
+    return {"nam": nam, "ngay_le": [{"ngay": str(r.ngay), "ten": r.ten} for r in rows]}
+
+
+@router.post("/ngay-le", status_code=201)
+def them_ngay_le(data: NgayLeVao, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _chi_ceo(nd)
+    ten = " ".join((data.ten or "").split())[:120]
+    if not ten:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập tên ngày lễ")
+    r = db.get(NgayLe, data.ngay)
+    cu = {"ten": r.ten} if r else None
+    if r is None:
+        r = NgayLe(ngay=data.ngay, ten=ten, tao_luc=gio_hien_tai()); db.add(r)
+    else:
+        r.ten = ten
+    db.flush()
+    so_nv = _tinh_lai_ngay(db, data.ngay)
+    ghi_audit(db, nd.id, "SUA" if cu else "TAO", "ngay_le", None, cu=cu, moi={"ngay": str(data.ngay), "ten": ten})
+    db.commit()
+    return {"ngay": str(data.ngay), "ten": ten, "tinh_lai_nv": so_nv}
+
+
+@router.delete("/ngay-le/{ngay}")
+def xoa_ngay_le(ngay: date, db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    _chi_ceo(nd)
+    r = db.get(NgayLe, ngay)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không có ngày lễ này")
+    ghi_audit(db, nd.id, "XOA", "ngay_le", None, cu={"ngay": str(ngay), "ten": r.ten})
+    db.delete(r); db.flush()
+    so_nv = _tinh_lai_ngay(db, ngay)
+    db.commit()
+    return {"ok": True, "tinh_lai_nv": so_nv}
 
 
 # ---------------- 📝 NHÂN VIÊN TỰ ĐĂNG KÝ — chờ CEO / Admin duyệt ----------------

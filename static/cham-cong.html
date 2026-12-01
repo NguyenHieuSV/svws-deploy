@@ -125,7 +125,7 @@ async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).jso
     if(S.me.quan_ly&&t!=="viec"){moTab("ql");return;}}
   render();}
 function moTab(k){S.tab=k;S.err="";if(k!=="hd")try{localStorage.setItem("cc_tab",k)}catch(e){}
-  if(k==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(S.me&&S.me.giao_viec)loadDk();}render();}
+  if(k==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(!S.le)loadLe();if(S.me&&S.me.giao_viec)loadDk();}render();}
 async function loadDs(){
   if(!S.f.tu){const n=homNay();S.f.tu=n.slice(0,8)+"01";S.f.den=n;}
   const q=new URLSearchParams({tu:S.f.tu,den:S.f.den});if(S.f.nv)q.set("nhan_vien_id",S.f.nv);
@@ -193,7 +193,9 @@ function viewHuongDan(chuaDangNhap){
     <li>Giờ ghi công là <b>giờ máy chủ</b> lúc gửi ảnh, đổi giờ điện thoại không có tác dụng.</li>
     <li>Chỉ nhận <b>ảnh chụp trực tiếp</b>: ảnh chụp trước lúc gửi quá <b>30 phút</b> bị từ chối; từ 5–30 phút vẫn nhận nhưng có cảnh báo.</li>
     <li>Mỗi người chỉ làm <b>một việc một lúc</b>: muốn bắt đầu việc khác phải chụp KẾT THÚC việc đang làm.</li>
-    <li>Mục tiêu và % hoàn thành là <b>bắt buộc</b>; quản lý xem và chấm sao từng lần làm việc.</li></ul>`)}
+    <li>Mục tiêu và % hoàn thành là <b>bắt buộc</b>; quản lý xem và chấm sao từng lần làm việc.</li>
+    <li><b>Giờ hành chính:</b> thứ 2 – thứ 7, 8:00–17:00. Làm <b>ngoài giờ</b>, <b>Chủ nhật</b> hoặc <b>ngày lễ</b> → app tự ghi <b>tăng ca</b> (làm tròn xuống theo 15 phút) chờ quản lý duyệt; duyệt xong tính vào lương.</li>
+    <li>Giờ vào / giờ ra mỗi ngày tự ghi sang bảng chấm công của công ty.</li></ul>`)}
   ${muc("7. Gặp lỗi thì làm gì",`<ul>
     <li><b>"Không kết nối được máy chủ"</b>: kiểm tra sóng / wifi rồi chụp lại. Ảnh chụp trong vòng 30 phút vẫn gửi được.</li>
     <li><b>"Ảnh chụp cách đây … phút"</b>: ảnh cũ, bấm chụp lại ảnh mới.</li>
@@ -209,7 +211,9 @@ function viewHuongDan(chuaDangNhap){
     <li><b>Xem ảnh:</b> bấm ảnh nhỏ để phóng to; link <b>☁ Drive</b> mở bản trên Google Drive.</li>
     <li><b>Xuất Excel:</b> nút <b>Xuất Excel</b> theo khoảng ngày đang chọn.</li>
     <li><b>Hủy phiên</b> (CEO / Admin): xóa lần chấm công nhầm để nhân viên chụp lại; ảnh trên Drive vào Thùng rác.</li>
-    <li><b>☁ Google Drive:</b> xem số ảnh chờ chép; bấm "Đẩy ảnh còn thiếu lên Drive" nếu có lỗi.</li></ul>`):""}
+    <li><b>☁ Google Drive:</b> xem số ảnh chờ chép; bấm "Đẩy ảnh còn thiếu lên Drive" nếu có lỗi.</li>
+    <li><b>Tăng ca:</b> app tự ghi vào <b>Working time &amp; Overtime</b> (app chính) ở trạng thái <b>chờ duyệt</b>, ghi chú "[Chấm công ảnh]". Duyệt ở đó như đăng ký tăng ca thường; duyệt xong tự vào bảng lương. Ngày đã có tăng ca nhập tay thì app không ghi đè.</li>
+    <li><b>📅 Ngày lễ</b> (CEO / Admin): thêm / xóa trong tab Quản lý — nhớ thêm lịch nghỉ Tết âm lịch mỗi năm. Thêm / xóa xong app tự tính lại tăng ca ngày đó.</li></ul>`):""}
   ${chuaDangNhap?`<button class="btn big" data-act="toLogin" style="margin-top:6px">Về trang đăng nhập</button>`:""}
   </div></div>`;
 }
@@ -256,6 +260,7 @@ function sesRow(r,adm){
     <h3>${h(r.ten_cong_viec)}${r.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3>${adm?`<div class="note">${h(r.ho_ten)}${r.ma_nv?" · "+h(r.ma_nv):""}</div>`:""}
     <div><span class="tm">${gio(r.bat_dau_luc)}</span> → <span class="tm">${r.ket_thuc_luc?gio(r.ket_thuc_luc):"đang làm"}</span> <span class="note">${ngay(r.bat_dau_luc)}${r.so_phut!=null?" · "+dur(r.so_phut):""}</span></div>
     ${r.drive_bat_dau||r.drive_ket_thuc?`<div style="font-size:13px;margin-top:3px">☁ Drive: ${[[r.drive_bat_dau,"ảnh bắt đầu"],[r.drive_ket_thuc,"ảnh kết thúc"]].filter(x=>x[0]&&/^https:\/\/drive\.google\.com\//.test(x[0])).map(x=>`<a href="${h(x[0])}" target="_blank" rel="noopener">${x[1]}</a>`).join(" · ")}</div>`:""}
+    ${(r.tang_ca||[]).length?`<div style="font-size:13px;margin-top:3px;color:var(--navy)">⏱ Tăng ca: ${r.tang_ca.map(x=>`<b>${x.gio}h</b> ${h(x.ten)}`).join(" · ")} <span class="note">(chờ duyệt ở Working time)</span></div>`:""}
     ${r.muc_tieu?`<div class="kh"><b>Mục tiêu</b>${r.gio_du_kien_tu?` <span class="note">(dự kiến ${h(r.gio_du_kien_tu)}–${h(r.gio_du_kien_den)})</span>`:""}: ${h(r.muc_tieu)}
       ${r.phan_tram!=null?`<div style="margin-top:4px"><b>Hoàn thành ${r.phan_tram}%</b><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.phan_tram))}%"></i></div></div>`:""}
       ${r.tu_danh_gia?`<div style="margin-top:4px"><b>Tự đánh giá:</b> ${h(r.tu_danh_gia)}</div>`:""}
@@ -313,6 +318,16 @@ function viewDuyet(){
     <label class="f">Hồ sơ nhân viên<select class="i" id="dkHs${r.id}"><option value="">Tạo hồ sơ mới</option>${d.ho_so_chua_tk.map(n=>`<option value="${n.id}"${n.id===r.goi_y_nhan_vien_id?" selected":""}>Gắn vào: ${h(n.ho_ten)}${n.ma?" · "+h(n.ma):""}</option>`).join("")}</select></label>
     <div class="row"><button class="btn" style="flex:1" data-act="dkDuyet" data-id="${r.id}">Duyệt</button><button class="btn gh" style="flex:1" data-act="dkTuChoi" data-id="${r.id}">Từ chối</button></div></div>`).join("")+`</div>`;
 }
+function viewNgayLe(){
+  const d=S.le;if(!d)return "";const ceo=S.me.giao_viec;
+  return `<div class="panel r"><details><summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">📅 Ngày lễ ${d.nam} (${d.ngay_le.length})</summary>
+    <p class="note">Làm việc ngày lễ → tăng ca ngày lễ; Chủ nhật → tăng ca cuối tuần; thứ 2–7 ngoài 8:00–17:00 → tăng ca thường. Tăng ca tự ghi sang Working time ở trạng thái chờ duyệt.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn gh sm" data-act="leNam" data-n="${d.nam-1}">‹ ${d.nam-1}</button><button class="btn gh sm" data-act="leNam" data-n="${d.nam+1}">${d.nam+1} ›</button></div>
+    ${d.ngay_le.length?d.ngay_le.map(x=>`<div class="sum"><span><b class="tm">${dShow(x.ngay)}</b> ${h(x.ten)}</span>${ceo?`<button class="btn gh sm" data-act="leXoa" data-d="${h(x.ngay)}">Xóa</button>`:""}</div>`).join(""):`<p class="note">Chưa có ngày lễ nào của năm ${d.nam}${ceo?" — thêm bên dưới":""}.</p>`}
+    ${ceo?`<div class="row" style="margin-top:8px"><label class="f">Ngày<input class="i" type="date" id="leNgay"></label><label class="f">Tên ngày lễ<input class="i" id="leTen" maxlength="120" placeholder="vd: Tết Nguyên đán (Mùng 1)"></label></div>
+      <button class="btn" style="margin-top:8px" data-act="leThem">Thêm ngày lễ</button>`:""}</details></div>`;
+}
+async function loadLe(nam){try{S.le=await (await api("/cham-cong-anh/ngay-le"+(nam?"?nam="+nam:""))).json();}catch(e){S.le=null;}render();}
 function viewDrive(){
   const d=S.drive;if(!d)return "";
   if(!d.bat)return `<div class="panel r"><h2>☁ Google Drive</h2><p class="note">Chưa bật chép ảnh lên Drive — cần khai báo DRIVE_CHAM_CONG_FOLDER_ID và Service Account trên Render. Ảnh vẫn lưu an toàn trên kho B2.</p></div>`;
@@ -332,12 +347,12 @@ function viewQl(){
     <button class="btn gh" data-act="xls">Xuất Excel</button></div>`;
   if(!ds)s+=`<p class="note">Đang tải…</p>`;
   else{
-    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
+    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.gio_tang_ca?` · tăng ca ${t.gio_tang_ca}h`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
     s+=ds.phien.map(r=>sesRow(r,true)).join("");
     if(ds.so_phien>ds.phien.length)s+=`<p class="note">Hiện ${ds.phien.length}/${ds.so_phien} phiên — xuất Excel để xem đủ.</p>`;
   }
   s+=`</div>`;
-  s+=viewDrive();
+  s+=viewDrive()+viewNgayLe();
   if(me.giao_viec){
     const nv=S.nv.filter(n=>n.co_tai_khoan&&n.email);
     s+=`<div class="panel r"><h2>Giao việc</h2><form id="gvForm">
@@ -384,7 +399,9 @@ $("cam").addEventListener("change",async()=>{
       S.themViec=false;p.k="bd";p.id=v.id;}
     if(p.k==="bd"){fd.append("giao_viec_id",p.id);r=await (await api("/cham-cong-anh/bat-dau",{method:"POST",body:fd})).json();
       S.moKH=null;toast("Đã ghi BẮT ĐẦU lúc "+gio(r.bat_dau_luc)+" (giờ máy chủ)");}
-    else{r=await (await api("/cham-cong-anh/"+p.id+"/ket-thuc",{method:"POST",body:fd})).json();S.ktPT=null;S.ktTDG="";toast("Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%");}
+    else{r=await (await api("/cham-cong-anh/"+p.id+"/ket-thuc",{method:"POST",body:fd})).json();S.ktPT=null;S.ktTDG="";const tc=(r.tang_ca||[]).map(x=>x.gio+"h "+x.ten).join(", ");
+      toast("Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%"+(tc?" · tăng ca "+tc:""));
+      if((r.canh_bao_cong||[]).length)setTimeout(()=>toast("⚠ "+r.canh_bao_cong.join("; ")),4200);}
     if(!c)setTimeout(()=>toast("Không lấy được GPS — bật định vị cho trình duyệt để lần sau có vị trí"),4200);
     await loadMe();
   }catch(e){toast(e.message);}finally{busy("");}
@@ -410,6 +427,12 @@ document.addEventListener("click",async e=>{
   else if(a==="driveSync"){busy("Đang chép ảnh lên Drive…");
     try{const r=await (await api("/cham-cong-anh/drive/dong-bo",{method:"POST"})).json();toast(r.loi?"Chép được "+r.da_day+" ảnh, còn lỗi: "+r.loi:"Đã chép "+r.da_day+" ảnh lên Drive");loadDrive();loadDs();}
     catch(err){toast(err.message);}finally{busy("");}}
+  else if(a==="leNam"){loadLe(Number(t.dataset.n));}
+  else if(a==="leThem"){const ng=$("leNgay").value,ten=$("leTen").value.trim();if(!ng||!ten){toast("Chọn ngày và nhập tên ngày lễ");return;}
+    try{const r=await (await api("/cham-cong-anh/ngay-le",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ngay:ng,ten})})).json();
+      toast("Đã thêm ngày lễ "+dShow(ng)+(r.tinh_lai_nv?" — tính lại tăng ca "+r.tinh_lai_nv+" người":""));loadLe(Number(ng.slice(0,4)));loadDs();}catch(err){toast(err.message);}}
+  else if(a==="leXoa"){if(!window.confirm("Xóa ngày lễ "+dShow(t.dataset.d)+"?"))return;
+    try{const r=await (await api("/cham-cong-anh/ngay-le/"+t.dataset.d,{method:"DELETE"})).json();toast("Đã xóa"+(r.tinh_lai_nv?" — tính lại tăng ca "+r.tinh_lai_nv+" người":""));loadLe(S.le&&S.le.nam);loadDs();}catch(err){toast(err.message);}}
   else if(a==="toHd"){e.preventDefault();S.view="hd";S.err="";render();window.scrollTo(0,0);}
   else if(a==="toDk"){S.view="dangky";S.err="";render();}
   else if(a==="toLogin"){S.view="login";S.err="";render();}

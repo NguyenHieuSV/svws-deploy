@@ -1,0 +1,153 @@
+"""🔗 Nối chấm công ẢNH (/cham-cong, bảng cham_cong_anh) sang chấm công & tăng ca của APP CHÍNH (anh Hiếu 01/12/2026).
+
+1. Bảng `cham_cong` (mỗi NV mỗi ngày một dòng): giờ vào = lần chụp BẮT ĐẦU sớm nhất trong ngày, giờ ra = lần chụp
+   KẾT THÚC muộn nhất. Gộp với giờ đã có (lấy sớm nhất / muộn nhất) — không xóa số liệu nhập tay.
+2. Bảng `ngay_nghi_ot` (Working time & Overtime) — quy tắc anh Hiếu chốt:
+     • Thứ 2 – thứ 7, 8:00–17:00 = giờ làm bình thường; phần ngoài 8:00–17:00 → OT_THUONG.
+     • Chủ nhật → toàn bộ thời gian → OT_CUOI_TUAN.   • Ngày lễ (bảng ngay_le) → toàn bộ → OT_LE.
+   Phiên qua nửa đêm được tách theo từng ngày. Làm tròn XUỐNG theo khối 15 phút (17:00 → 17:10 không tính).
+   Dòng tăng ca do app ghi có ghi_chu bắt đầu bằng NHAN, trạng thái CHO_DUYET → quản lý duyệt ở Working time như
+   đăng ký OT thường (duyệt xong tự cập nhật bảng lương — nhan_su._wt_dong_bo_luong). Số giờ đổi sau khi đã duyệt /
+   từ chối → về lại CHO_DUYET để duyệt lại. Ngày đó đã có dòng OT cùng loại do người nhập (đăng ký / HR ghi) →
+   KHÔNG ghi đè, không tạo trùng; phiên hiện cảnh báo để quản lý tự đối chiếu.
+"""
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy.orm import Session
+
+from .models import ChamCong, ChamCongAnh, NgayLe, NgayNghiOt
+
+GIO_VAO_CHUAN, GIO_RA_CHUAN = time(8, 0), time(17, 0)
+NHAN = "[Chấm công ảnh]"
+KHOI_PHUT = 15
+_LOAI_OT = ("OT_THUONG", "OT_CUOI_TUAN", "OT_LE")
+TEN_OT = {"OT_THUONG": "ngoài giờ", "OT_CUOI_TUAN": "Chủ nhật", "OT_LE": "ngày lễ"}
+
+
+def ngay_le_trong(db: Session, d1: date, d2: date) -> dict[date, str]:
+    return {r.ngay: r.ten for r in db.query(NgayLe).filter(NgayLe.ngay >= d1, NgayLe.ngay <= d2).all()}
+
+
+def _giao(a1: datetime, a2: datetime, b1: datetime, b2: datetime) -> float:
+    return max(0.0, (min(a2, b2) - max(a1, b1)).total_seconds() / 60)
+
+
+def chia_tang_ca(bd: datetime, kt: datetime, le: dict | set) -> dict[tuple[date, str], tuple[float, datetime, datetime]]:
+    """Tách một phiên [bd, kt] thành phút tăng ca theo (ngày, loại) → (phút, lúc đầu, lúc cuối của phần tăng ca)."""
+    out: dict[tuple[date, str], tuple[float, datetime, datetime]] = {}
+    if kt is None or kt <= bd:
+        return out
+    d = bd.date()
+    while datetime.combine(d, time.min) < kt:
+        d0, d1 = datetime.combine(d, time.min), datetime.combine(d + timedelta(days=1), time.min)
+        s1, s2 = max(bd, d0), min(kt, d1)
+        if s2 > s1:
+            if d in le:
+                doan = [(s1, s2, "OT_LE")]
+            elif d.weekday() == 6:
+                doan = [(s1, s2, "OT_CUOI_TUAN")]
+            else:
+                g8, g17 = datetime.combine(d, GIO_VAO_CHUAN), datetime.combine(d, GIO_RA_CHUAN)
+                doan = [(s1, min(s2, g8), "OT_THUONG"), (max(s1, g17), s2, "OT_THUONG")]
+            for a, b, loai in doan:
+                if b > a:
+                    ph, dau, cuoi = out.get((d, loai), (0.0, a, b))
+                    out[(d, loai)] = (ph + (b - a).total_seconds() / 60, min(dau, a), max(cuoi, b))
+        d += timedelta(days=1)
+    return out
+
+
+def phut_tang_ca_phien(r: ChamCongAnh, le) -> dict[str, float]:
+    """Hiển thị ở từng phiên: phút tăng ca theo loại (chưa làm tròn)."""
+    t: dict[str, float] = {}
+    for (_, loai), (ph, _, _) in chia_tang_ca(r.bat_dau_luc, r.ket_thuc_luc, le).items():
+        t[loai] = t.get(loai, 0) + ph
+    return t
+
+
+def _gio_tron(phut: float) -> float:
+    return (int(phut) // KHOI_PHUT) * KHOI_PHUT / 60
+
+
+def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
+    """Tính lại giờ vào / ra + tăng ca của NV cho các ngày. gop=False (sau khi HỦY phiên): lấy đúng theo ảnh còn lại.
+    Không commit — người gọi commit chung transaction. Trả {"luong": [ngày cần cập nhật lương], "bo_qua": [...]}"""
+    ket = {"luong": set(), "bo_qua": []}
+    cac_ngay = sorted({d for d in cac_ngay if d})
+    if not cac_ngay:
+        return ket
+    d_min, d_max = cac_ngay[0], cac_ngay[-1]
+    phien = (db.query(ChamCongAnh).filter(ChamCongAnh.nhan_vien_id == nv_id,
+                                          ChamCongAnh.bat_dau_luc < datetime.combine(d_max + timedelta(days=1), time.min),
+                                          ChamCongAnh.bat_dau_luc >= datetime.combine(d_min - timedelta(days=2), time.min))
+             .all())
+    le = ngay_le_trong(db, d_min - timedelta(days=2), d_max)
+    for d in cac_ngay:
+        # 1) giờ vào / giờ ra bảng cham_cong
+        vao = [p.bat_dau_luc.time() for p in phien if p.bat_dau_luc.date() == d]
+        ra = [p.ket_thuc_luc.time() for p in phien if p.ket_thuc_luc and p.ket_thuc_luc.date() == d]
+        if vao or ra:
+            cc = db.query(ChamCong).filter_by(nhan_vien_id=nv_id, ngay=d).first()
+            if cc is None:
+                cc = ChamCong(nhan_vien_id=nv_id, ngay=d)
+                db.add(cc)
+            mv, mr = (min(vao) if vao else None), (max(ra) if ra else None)
+            if gop:
+                cc.gio_vao = min(x for x in (cc.gio_vao, mv) if x) if (cc.gio_vao or mv) else None
+                cc.gio_ra = max(x for x in (cc.gio_ra, mr) if x) if (cc.gio_ra or mr) else None
+            else:
+                cc.gio_vao, cc.gio_ra = mv or cc.gio_vao, mr or cc.gio_ra
+        # 2) tăng ca theo loại
+        tong: dict[str, list] = {}
+        for p in phien:
+            for (dd, loai), (ph, dau, cuoi) in chia_tang_ca(p.bat_dau_luc, p.ket_thuc_luc, le).items():
+                if dd != d:
+                    continue
+                t = tong.setdefault(loai, [0.0, dau, cuoi, []])
+                t[0] += ph; t[1] = min(t[1], dau); t[2] = max(t[2], cuoi)
+                t[3].append(f"#{p.id} {dau:%H:%M}–{cuoi:%H:%M}")
+        for loai in _LOAI_OT:
+            gio = _gio_tron(tong[loai][0]) if loai in tong else 0.0
+            dong = db.query(NgayNghiOt).filter_by(nhan_vien_id=nv_id, ngay=d, loai=loai).all()
+            cua_app = [x for x in dong if (x.ghi_chu or "").startswith(NHAN)]
+            khac = [x for x in dong if x not in cua_app]
+            if gio <= 0:
+                for x in cua_app:
+                    if x.trang_thai == "DA_DUYET":
+                        ket["luong"].add(d)
+                    db.delete(x)
+                continue
+            if khac and not cua_app:
+                ket["bo_qua"].append(f"{d:%d/%m} {TEN_OT[loai]}: đã có dòng tăng ca nhập tay — không ghi đè")
+                continue
+            t = tong[loai]
+            ghi_chu = (f"{NHAN} " + ", ".join(t[3]))[:300]
+            if cua_app:
+                x = cua_app[0]
+                for thua in cua_app[1:]:
+                    db.delete(thua)
+                if float(x.so_gio or 0) != gio:
+                    if x.trang_thai == "DA_DUYET":
+                        ket["luong"].add(d)
+                    x.trang_thai, x.nguoi_duyet, x.ly_do_tu_choi = "CHO_DUYET", None, None
+                x.so_gio, x.ghi_chu, x.tt_tu, x.tt_den = gio, ghi_chu, f"{t[1]:%H:%M}", f"{t[2]:%H:%M}"
+            else:
+                db.add(NgayNghiOt(nhan_vien_id=nv_id, ngay=d, loai=loai, so_gio=gio, so_ngay=0, ghi_chu=ghi_chu,
+                                  nguoi_tao=nv_id, trang_thai="CHO_DUYET",
+                                  tt_tu=f"{t[1]:%H:%M}", tt_den=f"{t[2]:%H:%M}"))
+    db.flush()
+    for d in ket["luong"]:                              # dòng đã duyệt bị đổi / xóa → cập nhật lại bảng lương
+        sp = db.begin_nested()                          # lỗi lương không làm hỏng phần chấm công đã ghi
+        try:
+            from .routers.nhan_su import _wt_dong_bo_luong
+            _wt_dong_bo_luong(db, nv_id, d)
+            sp.commit()
+        except Exception as e:                          # noqa: BLE001
+            sp.rollback()
+            print(f"[CHAM_CONG_ANH] Không cập nhật được lương {d}: {type(e).__name__}: {str(e).splitlines()[0]}")
+    return ket
+
+
+def cac_ngay_cua(r: ChamCongAnh) -> list[date]:
+    kt = r.ket_thuc_luc or r.bat_dau_luc
+    return [r.bat_dau_luc.date() + timedelta(days=i) for i in range((kt.date() - r.bat_dau_luc.date()).days + 1)]

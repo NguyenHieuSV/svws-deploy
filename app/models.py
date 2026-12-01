@@ -734,6 +734,14 @@ class ChamCongAnh(Base):
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class NgayLe(Base):
+    """mig 175: ngày lễ — làm việc ngày này tính tăng ca OT_LE (chấm công ảnh tự ghi tăng ca)."""
+    __tablename__ = "ngay_le"
+    ngay: Mapped[date] = mapped_column(Date, primary_key=True)
+    ten: Mapped[str] = mapped_column(String(120))
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class DangKyNhanVien(Base):
     """mig 173: nhân viên TỰ ĐĂNG KÝ tài khoản ở /cham-cong (có EMAIL) — chờ CEO / Admin duyệt mới tạo nguoi_dung."""
     __tablename__ = "dang_ky_nhan_vien"
