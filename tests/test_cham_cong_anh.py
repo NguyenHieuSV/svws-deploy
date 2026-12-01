@@ -4,7 +4,7 @@ quyền xem ảnh / bảng chấm công, hủy phiên, đóng dấu ảnh. Khôn
 """
 import asyncio
 import io
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -30,7 +30,7 @@ def db(monkeypatch, tmp_path):
     for k in ("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"):
         monkeypatch.delenv(k, raising=False)
     eng = create_engine("sqlite://")
-    for t in (m.VaiTro, m.NguoiDung, m.NhanVien, m.GiaoViec, m.ChamCongAnh):
+    for t in (m.VaiTro, m.NguoiDung, m.NhanVien, m.GiaoViec, m.ChamCongAnh, m.ChamCong, m.NgayNghiOt, m.NgayLe):
         t.__table__.create(eng)
     s = sessionmaker(eng)()
     n = {}
@@ -372,3 +372,88 @@ def test_ke_hoach_bao_cao_trong_ngay_va_danh_gia(db):
     t = ds["tong"][0]
     assert (t["phan_tram_tb"], t["sao_tb"], t["cho_danh_gia"]) == (75, 4.0, 0)
     assert cc.xuat_excel("2026-11-01", "2026-12-01", None, db, nd=ceo).media_type.endswith("sheet")
+
+
+# ---------------- 🔗 nối chấm công / tăng ca app chính ----------------
+from app import cham_cong_anh_cong as cong                                     # noqa: E402
+
+
+def test_chia_tang_ca_theo_quy_tac():
+    D = lambda d, h, mi=0: datetime(2026, 12, d, h, mi)
+    gio = lambda bd, kt, le=(): {k: round(v[0]) for k, v in cong.chia_tang_ca(bd, kt, le).items()}
+    assert gio(D(1, 8), D(1, 17)) == {}                                             # thứ 3, đúng giờ hành chính
+    assert gio(D(1, 7, 30), D(1, 19)) == {(date(2026, 12, 1), "OT_THUONG"): 150}    # 30' sáng + 2h tối
+    assert gio(D(5, 8), D(5, 17)) == {}                                             # thứ 7 = ngày làm bình thường
+    assert gio(D(6, 8), D(6, 12)) == {(date(2026, 12, 6), "OT_CUOI_TUAN"): 240}     # Chủ nhật
+    assert gio(D(2, 8), D(2, 12), {date(2026, 12, 2)}) == {(date(2026, 12, 2), "OT_LE"): 240}
+    qua_dem = gio(D(5, 20), D(6, 2))                                                # thứ 7 20h → CN 2h
+    assert qua_dem == {(date(2026, 12, 5), "OT_THUONG"): 240, (date(2026, 12, 6), "OT_CUOI_TUAN"): 120}
+    assert cong._gio_tron(14) == 0 and cong._gio_tron(29) == 0.25 and cong._gio_tron(150) == 2.5
+
+
+@pytest.fixture()
+def db_cong(db):
+    return db
+
+
+def test_noi_cham_cong_va_tang_ca_app_chinh(db_cong):
+    db = db_cong
+    an, ceo = db.get(m.NguoiDung, 1), db.get(m.NguoiDung, 3)
+    db.gio["t"] = datetime(2026, 11, 30, 7, 30, 0)                     # thứ 2, vào sớm 7:30
+    r = _bd(db, 1, an, gio_tu="07:30", gio_den="19:00")
+    cc_ = db.query(m.ChamCong).filter_by(nhan_vien_id=1, ngay=date(2026, 11, 30)).one()
+    assert str(cc_.gio_vao) == "07:30:00" and cc_.gio_ra is None
+    db.gio["t"] = datetime(2026, 11, 30, 19, 10, 0)
+    k = _kt(db, r["id"], an)
+    assert str(db.query(m.ChamCong).one().gio_ra) == "19:10:00"
+    ot = db.query(m.NgayNghiOt).one()
+    assert (ot.loai, float(ot.so_gio), ot.trang_thai, ot.tt_tu, ot.tt_den) == ("OT_THUONG", 2.5, "CHO_DUYET", "07:30", "19:10")
+    assert ot.ghi_chu.startswith(cong.NHAN) and k["tang_ca"] == [{"loai": "OT_THUONG", "ten": "ngoài giờ", "gio": 2.5}]
+    # quản lý đã duyệt, sau đó thêm ngày 30/11 là ngày lễ → tính lại thành OT_LE cả ngày, chờ duyệt lại
+    ot.trang_thai = "DA_DUYET"; db.commit()
+    cc.them_ngay_le(cc.NgayLeVao(ngay=date(2026, 11, 30), ten="Lễ thử"), db, nd=ceo)
+    rows = {x.loai: x for x in db.query(m.NgayNghiOt).all()}
+    assert set(rows) == {"OT_LE"} and float(rows["OT_LE"].so_gio) == 11.5 and rows["OT_LE"].trang_thai == "CHO_DUYET"
+    cc.xoa_ngay_le(date(2026, 11, 30), db, nd=ceo)
+    assert [(x.loai, float(x.so_gio)) for x in db.query(m.NgayNghiOt).all()] == [("OT_THUONG", 2.5)]
+    # hủy phiên → bỏ dòng tăng ca và giờ vào / ra do phiên đó ghi
+    cc.huy_phien(r["id"], db, nd=ceo)
+    assert db.query(m.NgayNghiOt).count() == 0
+    c2 = db.query(m.ChamCong).one()
+    assert c2.gio_vao is None and c2.gio_ra is None
+
+
+def test_gop_gio_nhap_tay_va_khong_ghi_de_tang_ca_tay(db_cong):
+    db = db_cong
+    an = db.get(m.NguoiDung, 1)
+    d = date(2026, 11, 30)
+    from datetime import time as _t
+    db.add(m.ChamCong(nhan_vien_id=1, ngay=d, gio_vao=_t(7, 50), gio_ra=_t(21, 0)))     # HR nhập tay
+    db.add(m.NgayNghiOt(nhan_vien_id=1, ngay=d, loai="OT_THUONG", so_gio=3, so_ngay=0, ghi_chu="Đăng ký OT",
+                        trang_thai="DA_DUYET")); db.commit()
+    db.gio["t"] = datetime(2026, 11, 30, 8, 30, 0)
+    r = _bd(db, 1, an)
+    db.gio["t"] = datetime(2026, 11, 30, 18, 0, 0)
+    k = _kt(db, r["id"], an)
+    c = db.query(m.ChamCong).one()
+    assert (str(c.gio_vao), str(c.gio_ra)) == ("07:50:00", "21:00:00")                # giữ sớm nhất / muộn nhất
+    ots = db.query(m.NgayNghiOt).all()
+    assert len(ots) == 1 and ots[0].ghi_chu == "Đăng ký OT" and float(ots[0].so_gio) == 3   # không ghi đè, không trùng
+    assert any("nhập tay" in x for x in k["canh_bao_cong"])
+
+
+def test_ngay_le_chi_ceo_va_tang_ca_chu_nhat(db_cong):
+    db = db_cong
+    an, ceo = db.get(m.NguoiDung, 1), db.get(m.NguoiDung, 3)
+    with pytest.raises(HTTPException):
+        cc.them_ngay_le(cc.NgayLeVao(ngay=date(2026, 12, 25), ten="X"), db, nd=an)
+    cc.them_ngay_le(cc.NgayLeVao(ngay=date(2027, 2, 6), ten="  Mùng 1   Tết "), db, nd=ceo)
+    assert cc.ds_ngay_le(2027, db, nd=ceo)["ngay_le"] == [{"ngay": "2027-02-06", "ten": "Mùng 1 Tết"}]
+    db.gio["t"] = datetime(2026, 12, 6, 9, 0, 0)                                      # Chủ nhật
+    r = _bd(db, 1, an, gio_tu="09:00", gio_den="12:00")
+    db.gio["t"] = datetime(2026, 12, 6, 12, 5, 0)
+    _kt(db, r["id"], an)
+    ot = db.query(m.NgayNghiOt).one()
+    assert (ot.loai, float(ot.so_gio)) == ("OT_CUOI_TUAN", 3.0)
+    ds = cc.danh_sach("2026-12-01", "2026-12-06", None, db, nd=ceo)
+    assert ds["tong"][0]["gio_tang_ca"] == 3.0
