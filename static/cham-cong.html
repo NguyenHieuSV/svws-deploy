@@ -49,6 +49,9 @@ h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0}
 .th.s{border-color:var(--red)}.th.e{border-color:var(--cyan)}
 .tm{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .tag{font-size:12px;font-weight:700;color:var(--navy);background:var(--cyan-soft);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap;vertical-align:middle}
+.kh{background:var(--surface-2);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:14px}
+.kh b{color:var(--ink-2)}.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--cyan)}
+.sao{color:#d99a00;letter-spacing:1px;white-space:nowrap}
 .cb{font-size:12px;color:var(--warn);background:var(--warn-soft);border-radius:6px;padding:2px 6px;display:inline-block;margin:3px 4px 0 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>.f{flex:1 1 140px;margin-bottom:0}
 .sum{display:flex;justify-content:space-between;gap:8px;background:var(--surface-2);border-radius:10px;padding:8px 12px;margin-bottom:6px;font-size:15px}
@@ -172,12 +175,32 @@ function thumb(r,loai){
   const has=loai==="bat-dau"||r.co_anh_ket_thuc;if(!has)return `<div class="th" style="cursor:default"></div>`;
   return `<img class="th ${loai==="bat-dau"?"s":"e"}" data-th="${r.id}/${loai}" alt="Ảnh ${loai}">`;
 }
+const saoTxt=n=>n?"★".repeat(n)+"☆".repeat(5-n):"";
+const SAO_NHAN=["","1 — Chưa đạt","2 — Cần cố gắng","3 — Đạt","4 — Tốt","5 — Xuất sắc"];
+function gioMacDinh(){const p=vnParts(nowSv());const tu=`${p.H}:${p.M}`;const hh=Number(p.H);
+  return {tu,den:hh<17?"17:00":`${pad(Math.min(23,hh+1))}:${hh>=23?"59":p.M}`};}
+function oKeHoach(pre){const g=gioMacDinh();return `
+    <label class="f">Mục tiêu hoàn thành công việc hôm nay *<textarea class="i" name="muc_tieu" id="${pre}MT" rows="2" maxlength="1000" placeholder="vd: Lắp xong 2 bơm định lượng + đi ống hóa chất tới bể phản ứng"></textarea></label>
+    <div class="row"><label class="f">Dự kiến từ *<input class="i" type="time" name="gio_tu" id="${pre}TU" value="${g.tu}"></label><label class="f">đến *<input class="i" type="time" name="gio_den" id="${pre}DEN" value="${g.den}"></label></div>`;}
+function docKeHoach(pre){const mt=($(pre+"MT")?.value||"").trim(),tu=$(pre+"TU")?.value||"",den=$(pre+"DEN")?.value||"";
+  if(mt.length<3){toast("Nhập mục tiêu hoàn thành công việc hôm nay");$(pre+"MT")?.focus();return null;}
+  if(!tu||!den){toast("Nhập giờ dự kiến từ… đến…");return null;}
+  if(den<=tu){toast("Giờ dự kiến kết thúc phải sau giờ bắt đầu");return null;}
+  return {muc_tieu:mt,gio_tu:tu,gio_den:den};}
 function sesRow(r,adm){
   const cb=(r.canh_bao||[]).map(c=>`<span class="cb">⚠ ${h(c)}</span>`).join("");
   return `<div class="ses">${thumb(r,"bat-dau")}${thumb(r,"ket-thuc")}<div>
     <h3>${h(r.ten_cong_viec)}${r.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3>${adm?`<div class="note">${h(r.ho_ten)}${r.ma_nv?" · "+h(r.ma_nv):""}</div>`:""}
     <div><span class="tm">${gio(r.bat_dau_luc)}</span> → <span class="tm">${r.ket_thuc_luc?gio(r.ket_thuc_luc):"đang làm"}</span> <span class="note">${ngay(r.bat_dau_luc)}${r.so_phut!=null?" · "+dur(r.so_phut):""}</span></div>
     ${r.drive_bat_dau||r.drive_ket_thuc?`<div style="font-size:13px;margin-top:3px">☁ Drive: ${[[r.drive_bat_dau,"ảnh bắt đầu"],[r.drive_ket_thuc,"ảnh kết thúc"]].filter(x=>x[0]&&/^https:\/\/drive\.google\.com\//.test(x[0])).map(x=>`<a href="${h(x[0])}" target="_blank" rel="noopener">${x[1]}</a>`).join(" · ")}</div>`:""}
+    ${r.muc_tieu?`<div class="kh"><b>Mục tiêu</b>${r.gio_du_kien_tu?` <span class="note">(dự kiến ${h(r.gio_du_kien_tu)}–${h(r.gio_du_kien_den)})</span>`:""}: ${h(r.muc_tieu)}
+      ${r.phan_tram!=null?`<div style="margin-top:4px"><b>Hoàn thành ${r.phan_tram}%</b><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.phan_tram))}%"></i></div></div>`:""}
+      ${r.tu_danh_gia?`<div style="margin-top:4px"><b>Tự đánh giá:</b> ${h(r.tu_danh_gia)}</div>`:""}
+      ${r.ql_sao?`<div style="margin-top:4px"><b>Quản lý:</b> <span class="sao">${saoTxt(r.ql_sao)}</span>${r.ql_nhan_xet?` — ${h(r.ql_nhan_xet)}`:""}</div>`:""}</div>`:""}
+    ${adm&&r.ket_thuc_luc?`<div class="row" style="margin-top:6px;align-items:stretch">
+      <select class="i" id="dgSao${r.id}" style="flex:1 1 150px;margin:0"><option value="">Chấm sao…</option>${[5,4,3,2,1].map(n=>`<option value="${n}"${r.ql_sao===n?" selected":""}>${"★".repeat(n)} ${SAO_NHAN[n]}</option>`).join("")}</select>
+      <input class="i" id="dgNx${r.id}" style="flex:2 1 180px;margin:0" maxlength="2000" placeholder="Nhận xét của quản lý" value="${h(r.ql_nhan_xet||"")}">
+      <button class="btn sm" data-act="dgLuu" data-id="${r.id}">${r.ql_sao?"Sửa đánh giá":"Lưu đánh giá"}</button></div>`:""}
     ${cb}${adm&&S.me.giao_viec?`<div style="margin-top:6px"><button class="btn gh sm" data-act="huy" data-id="${r.id}">Hủy phiên</button></div>`:""}</div></div>`;
 }
 function viewViec(){
@@ -188,7 +211,12 @@ function viewViec(){
   let s=top+`<div class="panel${me.quan_ly?"":" r"}"${me.quan_ly?"":' style="margin-top:14px"'}>`;
   if(mo)s+=`<div class="open"><div class="note">ĐANG LÀM</div><h2 style="margin:2px 0 6px">${h(mo.ten_cong_viec)}</h2>
     <div class="el" data-since="${isoMs(mo.bat_dau_luc)}">${live(nowSv()-isoMs(mo.bat_dau_luc))}</div>
-    <div class="note" style="margin-bottom:10px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}</div>
+    <div class="note" style="margin-bottom:6px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}${mo.gio_du_kien_den?` · dự kiến xong ${h(mo.gio_du_kien_den)}`:""}</div>
+    ${mo.muc_tieu?`<div class="kh" style="background:#fff"><b>Mục tiêu hôm nay:</b> ${h(mo.muc_tieu)}</div>`:""}
+    <label class="f" style="margin-top:10px">% hoàn thành mục tiêu trong ngày *
+      <div class="row" style="align-items:center"><input type="range" min="0" max="100" step="5" id="ktPTr" value="${S.ktPT??""}" style="flex:3 1 160px" oninput="document.getElementById('ktPT').value=this.value">
+      <input class="i" type="number" min="0" max="100" inputmode="numeric" id="ktPT" placeholder="%" value="${S.ktPT??""}" style="flex:1 1 70px;margin:0" oninput="document.getElementById('ktPTr').value=this.value"></div></label>
+    <label class="f">Tự đánh giá (kết quả, khó khăn, việc còn lại)<textarea class="i" id="ktTDG" rows="2" maxlength="2000">${h(S.ktTDG||"")}</textarea></label>
     <button class="btn cy big" data-act="cap" data-k="kt" data-id="${mo.id}">Chụp ảnh KẾT THÚC</button></div>`;
   s+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="margin:0">Việc của tôi</h2>
     <button class="btn gh sm" data-act="moForm">${S.themViec?"Đóng":"+ Tự nhập việc"}</button></div>`;
@@ -196,6 +224,7 @@ function viewViec(){
     <label class="f">Tên công việc *<input class="i" name="ten_cong_viec" maxlength="250" required placeholder="vd: Đấu điện tủ bơm bể điều hòa"></label>
     <label class="f">Mã dự án<input class="i" name="ma_du_an" maxlength="40"></label>
     <div class="row"><label class="f">Từ ngày<input class="i" type="date" name="bat_dau" value="${homNay()}"></label><label class="f">Đến ngày (nếu biết)<input class="i" type="date" name="ket_thuc"></label></div>
+    <div class="note" style="margin:6px 0">Bắt đầu làm ngay thì nhập thêm kế hoạch hôm nay:</div>${oKeHoach("tn")}
     <div class="row" style="margin-top:12px"><button type="button" class="btn red" style="flex:1 1 200px" data-act="newcap"${mo?" disabled":""}>Lưu &amp; chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 120px">Chỉ lưu</button></div>
     ${mo?`<div class="note" style="margin-top:4px">Đang làm việc khác — chụp KẾT THÚC trước khi bắt đầu việc mới</div>`:""}</form>`;
   if(!me.viec.length)s+=`<p class="note">Chưa có việc nào — bấm «+ Tự nhập việc» hoặc chờ quản lý giao.</p>`;
@@ -203,7 +232,10 @@ function viewViec(){
     const meta=[v.ma_du_an,v.bat_dau||v.ket_thuc?`${dShow(v.bat_dau)||"…"} – ${dShow(v.ket_thuc)||"…"}`:"",v.so_phien?`${v.so_phien} phiên · ${dur(v.tong_phut)}`:""].filter(Boolean).map(h).join(" · ");
     const dangLam=mo&&mo.giao_viec_id===v.id;
     s+=`<div class="task"><h3>${h(v.ten_cong_viec)}${v.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3><div class="m">${meta||"&nbsp;"}${v.tu_nhap&&!v.so_phien?` · <button class="btn gh sm" style="min-height:28px;padding:2px 8px" data-act="xoaViec" data-id="${v.id}">Xóa</button>`:""}</div>
-      ${dangLam?`<div class="note">Đang làm việc này ↑</div>`:`<button class="btn red big" data-act="cap" data-k="bd" data-id="${v.id}"${mo?" disabled":""}>Chụp ảnh BẮT ĐẦU</button>${mo?`<div class="note" style="margin-top:4px">Kết thúc việc đang làm trước</div>`:""}`}</div>`;
+      ${dangLam?`<div class="note">Đang làm việc này ↑</div>`:mo?`<button class="btn red big" disabled>Bắt đầu việc này</button><div class="note" style="margin-top:4px">Kết thúc việc đang làm trước</div>`
+        :S.moKH===v.id?`<div class="kh" style="background:#fff;padding:0">${oKeHoach("kh"+v.id)}</div>
+          <div class="row"><button class="btn red" style="flex:2 1 200px" data-act="cap" data-k="bd" data-id="${v.id}">Chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 90px" data-act="dongKH">Hủy</button></div>`
+        :`<button class="btn red big" data-act="moKH" data-id="${v.id}">Bắt đầu việc này</button>`}</div>`;
   }
   s+=`</div>`;
   if(me.gan_day.length)s+=`<div class="panel r"><h2>Lịch sử gần đây</h2>${me.gan_day.map(r=>sesRow(r,false)).join("")}</div>`;
@@ -237,7 +269,7 @@ function viewQl(){
     <button class="btn gh" data-act="xls">Xuất Excel</button></div>`;
   if(!ds)s+=`<p class="note">Đang tải…</p>`;
   else{
-    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
+    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
     s+=ds.phien.map(r=>sesRow(r,true)).join("");
     if(ds.so_phien>ds.phien.length)s+=`<p class="note">Hiện ${ds.phien.length}/${ds.so_phien} phiên — xuất Excel để xem đủ.</p>`;
   }
@@ -283,11 +315,13 @@ $("cam").addEventListener("change",async()=>{
     const fd=new FormData();fd.append("anh",blob,"anh.jpg");fd.append("tuoi_anh",tuoi);
     if(c){fd.append("vi_do",c.latitude);fd.append("kinh_do",c.longitude);fd.append("sai_so",Math.round(c.accuracy||0));}
     let r;
+    if(p.kh){fd.append("muc_tieu",p.kh.muc_tieu);fd.append("gio_tu",p.kh.gio_tu);fd.append("gio_den",p.kh.gio_den);}
+    if(p.k==="kt"){fd.append("phan_tram",p.pt);if(p.tdg)fd.append("tu_danh_gia",p.tdg);}
     if(p.k==="new"){const v=await (await api("/cham-cong-anh/viec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p.body)})).json();
       S.themViec=false;p.k="bd";p.id=v.id;}
     if(p.k==="bd"){fd.append("giao_viec_id",p.id);r=await (await api("/cham-cong-anh/bat-dau",{method:"POST",body:fd})).json();
-      toast("Đã ghi BẮT ĐẦU lúc "+gio(r.bat_dau_luc)+" (giờ máy chủ)");}
-    else{r=await (await api("/cham-cong-anh/"+p.id+"/ket-thuc",{method:"POST",body:fd})).json();toast("Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut));}
+      S.moKH=null;toast("Đã ghi BẮT ĐẦU lúc "+gio(r.bat_dau_luc)+" (giờ máy chủ)");}
+    else{r=await (await api("/cham-cong-anh/"+p.id+"/ket-thuc",{method:"POST",body:fd})).json();S.ktPT=null;S.ktTDG="";toast("Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%");}
     if(!c)setTimeout(()=>toast("Không lấy được GPS — bật định vị cho trình duyệt để lần sau có vị trí"),4200);
     await loadMe();
   }catch(e){toast(e.message);}finally{busy("");}
@@ -300,7 +334,16 @@ document.addEventListener("click",async e=>{
   if(t.dataset.tab){moTab(t.dataset.tab);return;}
   const a=t.dataset.act;
   if(a==="out")logout();
-  else if(a==="cap"){S.pick={k:t.dataset.k,id:t.dataset.id};$("cam").click();}
+  else if(a==="cap"){const k=t.dataset.k,id=t.dataset.id;let kh=null,pt=null,tdg="";
+    if(k==="bd"){kh=docKeHoach("kh"+id);if(!kh)return;}
+    else{const v=($("ktPT")?.value||"").trim();pt=Number(v);if(v===""||!(pt>=0&&pt<=100)){toast("Nhập % hoàn thành mục tiêu trong ngày (0–100)");$("ktPT")?.focus();return;}
+      tdg=($("ktTDG")?.value||"").trim();}
+    S.pick={k,id,kh,pt,tdg};$("cam").click();}
+  else if(a==="moKH"){S.moKH=Number(t.dataset.id);render();setTimeout(()=>$("kh"+t.dataset.id+"MT")?.focus(),50);}
+  else if(a==="dongKH"){S.moKH=null;render();}
+  else if(a==="dgLuu"){const id=t.dataset.id,sao=$("dgSao"+id).value;if(!sao){toast("Chọn số sao");return;}
+    try{await api("/cham-cong-anh/"+id+"/danh-gia",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sao:Number(sao),nhan_xet:$("dgNx"+id).value})});
+      toast("Đã lưu đánh giá");loadDs();}catch(err){toast(err.message);}}
   else if(a==="driveSync"){busy("Đang chép ảnh lên Drive…");
     try{const r=await (await api("/cham-cong-anh/drive/dong-bo",{method:"POST"})).json();toast(r.loi?"Chép được "+r.da_day+" ảnh, còn lỗi: "+r.loi:"Đã chép "+r.da_day+" ảnh lên Drive");loadDrive();loadDs();}
     catch(err){toast(err.message);}finally{busy("");}}
@@ -312,7 +355,8 @@ document.addEventListener("click",async e=>{
   else if(a==="dkTuChoi"){const ly=window.prompt("Lý do từ chối (không bắt buộc):","");if(ly===null)return;
     try{await api("/cham-cong-anh/dang-ky/"+t.dataset.id+"/tu-choi",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ly_do:ly})});toast("Đã từ chối");loadDk();}catch(err){toast(err.message);}}
   else if(a==="moForm"){S.themViec=!S.themViec;render();if(S.themViec)setTimeout(()=>document.querySelector("#tnForm [name=ten_cong_viec]")?.focus(),50);}
-  else if(a==="newcap"){const body=tnBody();if(!body)return;S.pick={k:"new",body};$("cam").click();}
+  else if(a==="newcap"){const body=tnBody();if(!body)return;const kh=docKeHoach("tn");if(!kh)return;
+    delete body.muc_tieu;delete body.gio_tu;delete body.gio_den;S.pick={k:"new",body,kh};$("cam").click();}
   else if(a==="xoaViec"){if(!window.confirm("Xóa việc tự nhập này?"))return;
     try{await api("/cham-cong-anh/viec/"+t.dataset.id,{method:"DELETE"});toast("Đã xóa việc");loadMe();}catch(err){toast(err.message);}}
   else if(a==="xls"){busy("Đang tạo file Excel…");try{const q=new URLSearchParams({tu:S.f.tu,den:S.f.den});if(S.f.nv)q.set("nhan_vien_id",S.f.nv);
@@ -321,6 +365,8 @@ document.addEventListener("click",async e=>{
   else if(a==="huy"){if(!window.confirm("Hủy phiên chấm công này (xóa cả ảnh) để nhân viên chụp lại?"))return;
     try{await api("/cham-cong-anh/"+t.dataset.id,{method:"DELETE"});toast("Đã hủy phiên");loadDs();loadMe();}catch(err){toast(err.message);}}
 });
+document.addEventListener("input",e=>{const id=e.target.id;     /* giữ % + tự đánh giá khi trang vẽ lại */
+  if(id==="ktPT"||id==="ktPTr")S.ktPT=e.target.value;else if(id==="ktTDG")S.ktTDG=e.target.value;});
 document.addEventListener("change",e=>{const id=e.target.id;
   if(id==="fTu"||id==="fDen"||id==="fNv"){S.f[{fTu:"tu",fDen:"den",fNv:"nv"}[id]]=e.target.value;loadDs();}});
 function tnBody(){const f=$("tnForm");if(!f)return null;const fd=new FormData(f),b={};fd.forEach((v,k)=>b[k]=String(v).trim()||null);
@@ -335,7 +381,7 @@ document.addEventListener("submit",async e=>{
       if(!r.ok){let m="Không gửi được đăng ký ("+r.status+")";try{const j=await r.json();if(typeof j.detail==="string")m=j.detail;}catch(_){}throw new Error(m);}
       S.dkEmail=b.email;try{localStorage.setItem("svws_email",b.email.toLowerCase())}catch(_){}S.view="daguidk";S.err="";render();}
     catch(err){loi(err.message.startsWith("Failed")?"Không kết nối được máy chủ — kiểm tra mạng":err.message);}finally{busy("");}return;}
-  if(e.target.id==="tnForm"){const body=tnBody();if(!body)return;busy("Đang lưu việc…");
+  if(e.target.id==="tnForm"){const body=tnBody();if(!body)return;delete body.muc_tieu;delete body.gio_tu;delete body.gio_den;busy("Đang lưu việc…");
     try{await api("/cham-cong-anh/viec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       S.themViec=false;toast("Đã thêm việc vào danh sách");await loadMe();}catch(err){toast(err.message);}finally{busy("");}return;}
   if(e.target.id==="loginForm"){

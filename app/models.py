@@ -720,6 +720,16 @@ class ChamCongAnh(Base):
     kt_tuoi_anh: Mapped[int | None] = mapped_column(Integer, nullable=True)
     drive_bd_id: Mapped[str | None] = mapped_column(String(100), nullable=True)     # ☁ bản sao Google Drive
     drive_kt_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # mig 174: kế hoạch & báo cáo trong ngày + đánh giá
+    muc_tieu: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gio_du_kien_tu: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    gio_du_kien_den: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    phan_tram: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tu_danh_gia: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ql_sao: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ql_nhan_xet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ql_danh_gia_boi: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id", ondelete="SET NULL"), nullable=True)
+    ql_danh_gia_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
