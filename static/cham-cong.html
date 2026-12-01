@@ -100,7 +100,7 @@ async function api(path,o={}){
   if(!r.ok){let m="";try{const j=await r.json();m=typeof j.detail==="string"?j.detail:"";}catch(e){}throw new Error(m||("Lỗi máy chủ ("+r.status+")"));}
   return r;
 }
-function logout(){TOKEN=null;try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
+function logout(){TOKEN=null;S.tabChon=false;S.tab="viec";try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
 
 /* ---- đồng hồ theo máy chủ ---- */
 async function syncClock(){try{const t0=Date.now();const r=await fetch(API+"/cham-cong-anh/gio",{cache:"no-store"});const j=await r.json();const t1=Date.now();S.off=j.epoch_ms+(t1-t0)/2-t1;$("clkSrc").textContent="giờ máy chủ";}catch(e){$("clkSrc").textContent="chưa đồng bộ";}}
@@ -109,7 +109,13 @@ setInterval(()=>{const p=vnParts(nowSv());$("clk").textContent=`${p.H}:${p.M}:${
 syncClock();setInterval(syncClock,300000);
 
 /* ---- tải dữ liệu ---- */
-async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).json();S.err="";}catch(e){S.err=e.message;}render();}
+async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).json();S.err="";}catch(e){S.err=e.message;}
+  if(!S.tabChon&&S.me){S.tabChon=true;let t="";try{t=localStorage.getItem("cc_tab")||""}catch(e){}
+    /* CEO / quản lý mở thẳng tab «Quản lý» (anh Hiếu 01/12/2026); nhớ tab dùng lần cuối */
+    if(S.me.quan_ly&&t!=="viec"){moTab("ql");return;}}
+  render();}
+function moTab(k){S.tab=k;S.err="";try{localStorage.setItem("cc_tab",k)}catch(e){}
+  if(k==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(S.me&&S.me.giao_viec)loadDk();}render();}
 async function loadDs(){
   if(!S.f.tu){const n=homNay();S.f.tu=n.slice(0,8)+"01";S.f.den=n;}
   const q=new URLSearchParams({tu:S.f.tu,den:S.f.den});if(S.f.nv)q.set("nhan_vien_id",S.f.nv);
@@ -291,7 +297,7 @@ $("cam").addEventListener("change",async()=>{
 document.addEventListener("click",async e=>{
   const t=e.target.closest("[data-tab],[data-act],img[data-th]");if(!t)return;
   if(t.matches("img[data-th]")){if(t.src){$("lbImg").src=t.src;$("lb").hidden=false;}return;}
-  if(t.dataset.tab){S.tab=t.dataset.tab;S.err="";if(S.tab==="ql"){if(!S.nv.length)loadNv();loadDs();loadDrive();if(S.me&&S.me.giao_viec)loadDk();}render();return;}
+  if(t.dataset.tab){moTab(t.dataset.tab);return;}
   const a=t.dataset.act;
   if(a==="out")logout();
   else if(a==="cap"){S.pick={k:t.dataset.k,id:t.dataset.id};$("cam").click();}
