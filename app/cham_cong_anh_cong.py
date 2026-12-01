@@ -72,7 +72,7 @@ def _gio_tron(phut: float) -> float:
 def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
     """Tính lại giờ vào / ra + tăng ca của NV cho các ngày. gop=False (sau khi HỦY phiên): lấy đúng theo ảnh còn lại.
     Không commit — người gọi commit chung transaction. Trả {"luong": [ngày cần cập nhật lương], "bo_qua": [...]}"""
-    ket = {"luong": set(), "bo_qua": []}
+    ket = {"luong": set(), "bo_qua": [], "moi": []}    # moi: dòng tăng ca vừa tạo / đổi giờ → báo nhóm Chat
     cac_ngay = sorted({d for d in cac_ngay if d})
     if not cac_ngay:
         return ket
@@ -130,11 +130,15 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
                     if x.trang_thai == "DA_DUYET":
                         ket["luong"].add(d)
                     x.trang_thai, x.nguoi_duyet, x.ly_do_tu_choi = "CHO_DUYET", None, None
+                    ket["moi"].append({"ngay": d, "loai": loai, "gio": gio, "tu": f"{t[1]:%H:%M}", "den": f"{t[2]:%H:%M}",
+                                       "cu": float(x.so_gio or 0)})
                 x.so_gio, x.ghi_chu, x.tt_tu, x.tt_den = gio, ghi_chu, f"{t[1]:%H:%M}", f"{t[2]:%H:%M}"
             else:
                 db.add(NgayNghiOt(nhan_vien_id=nv_id, ngay=d, loai=loai, so_gio=gio, so_ngay=0, ghi_chu=ghi_chu,
                                   nguoi_tao=nv_id, trang_thai="CHO_DUYET",
                                   tt_tu=f"{t[1]:%H:%M}", tt_den=f"{t[2]:%H:%M}"))
+                ket["moi"].append({"ngay": d, "loai": loai, "gio": gio, "tu": f"{t[1]:%H:%M}", "den": f"{t[2]:%H:%M}",
+                                   "cu": None})
     db.flush()
     for d in ket["luong"]:                              # dòng đã duyệt bị đổi / xóa → cập nhật lại bảng lương
         sp = db.begin_nested()                          # lỗi lương không làm hỏng phần chấm công đã ghi
@@ -151,3 +155,20 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
 def cac_ngay_cua(r: ChamCongAnh) -> list[date]:
     kt = r.ket_thuc_luc or r.bat_dau_luc
     return [r.bat_dau_luc.date() + timedelta(days=i) for i in range((kt.date() - r.bat_dau_luc.date()).days + 1)]
+
+
+def tin_tang_ca(ho_ten: str, moi: list[dict], ten_viec: str | None = None, phan_tram: int | None = None,
+                muc_tieu: str | None = None) -> str:
+    """Tin nhắn nhóm Chat — cùng mẫu «🕐 ĐĂNG KÝ TĂNG CA» của app chính (nhan_su.dang_ky_ot) để quản lý quen mắt."""
+    nhan = {"OT_THUONG": "ngày thường", "OT_CUOI_TUAN": "Chủ nhật", "OT_LE": "ngày lễ 🎌"}
+    dong = [f"🕐 *TĂNG CA (chấm công ảnh) — {ho_ten}*"]
+    for x in sorted(moi, key=lambda z: (z["ngay"], z["loai"])):
+        doi = f" (trước {x['cu']:g}h)" if x.get("cu") is not None else ""
+        dong.append(f"• Ngày {x['ngay']:%d/%m}: {x['gio']:g}h ({nhan.get(x['loai'], x['loai'])}) · {x['tu']}–{x['den']}{doi}")
+    if ten_viec:
+        dong.append(f"• Công việc: {ten_viec[:150]}" + (f" — hoàn thành {phan_tram}%" if phan_tram is not None else ""))
+    if muc_tieu:
+        dong.append(f"• Mục tiêu: {muc_tieu[:200]}")
+    dong.append("• Giờ lấy từ ảnh chụp bắt đầu / kết thúc (giờ máy chủ)")
+    dong.append("• Trạng thái: ⏳ CHỜ DUYỆT — quản lý vào Working time & Report → Duyệt tăng ca")
+    return "\n".join(dong)
