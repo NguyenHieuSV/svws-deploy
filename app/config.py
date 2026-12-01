@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     # ☁ Chấm công ảnh → chép lên Google Drive (app/drive_gateway.py). Trống thư mục = tắt.
     drive_cham_cong_folder_id: str = ""  # ID thư mục gốc «Chấm công» trong Shared Drive (phần cuối link thư mục)
     drive_service_account: str = ""      # JSON key Service Account cho Drive; trống → dùng GCHAT_SERVICE_ACCOUNT
+    # 🧊 App «Tạo 3D Design» (/tao-3d): thư mục gốc trên Shared Drive; mỗi mã thiết kế một thư mục con. Trống = chưa lưu Drive.
+    drive_3d_design_folder_id: str = ""
     nhac_viec_gui_khi_tao: bool = True   # gửi ngay khi vừa đặt lời nhắc
     nhac_viec_ban_tin: bool = True       # bản tin tổng hợp đầu ngày
     nhac_viec_gio_ban_tin: int = 8       # giờ gửi bản tin (0-23, GIỜ VIỆT NAM)

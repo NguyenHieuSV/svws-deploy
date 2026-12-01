@@ -2089,6 +2089,56 @@ class SaoLuuLog(Base):
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+# ---------- 🧊 mig 176: app «Tạo 3D Design» (/tao-3d, anh Hiếu 01/12/2026) ----------
+class Tk3dMau(Base):
+    """Gói MẪU 3D Design (zip đóng từ engine kit) — tệp lưu kho luu_tru, bảng thông số SCHEMA đọc sẵn khi tải lên."""
+    __tablename__ = "tk3d_mau"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ma: Mapped[str] = mapped_column(String(40), unique=True)
+    ten: Mapped[str] = mapped_column(String(250))
+    mo_ta: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duong_dan: Mapped[str] = mapped_column(String(500))                     # tham chiếu kho tệp (B2 / đĩa)
+    kich_thuoc: Mapped[int] = mapped_column(BigInteger, default=0)
+    schema: Mapped[list | None] = mapped_column(JSONB, nullable=True)        # SCHEMA đã đọc (tk3d_builder.doc_schema)
+    thay_chuoi: Mapped[list | None] = mapped_column(JSONB, nullable=True)    # [{cu, nhan}]
+    meta: Mapped[dict | None] = mapped_column(JSONB, nullable=True)          # mau.json
+    phien_ban: Mapped[int] = mapped_column(Integer, default=1)
+    hien: Mapped[bool] = mapped_column(Boolean, default=True)
+    nguoi_tao: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cap_nhat_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Tk3dLanTao(Base):
+    """Mỗi lần bấm «Tạo» — thông số đã nhập, kết quả AI đọc SOW, tệp đã lưu (kho tệp + Google Drive)."""
+    __tablename__ = "tk3d_lan_tao"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    mau_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    mau_ma: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    mau_phien_ban: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ma_thiet_ke: Mapped[str] = mapped_column(String(80))
+    rev: Mapped[str] = mapped_column(String(8))
+    du_an: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    thong_so: Mapped[dict | None] = mapped_column(JSONB, nullable=True)      # giá trị người nhập (chỉ ô đã đổi)
+    thay_chuoi: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    dung_ai: Mapped[bool] = mapped_column(Boolean, default=False)
+    sow_ten: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    ai_ket_qua: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    canh_bao: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    trang_thai: Mapped[str] = mapped_column(String(16), default="DANG_CHAY")  # DANG_CHAY | XONG | LOI
+    buoc: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    duong_dan_html: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    duong_dan_json: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    kich_thuoc: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    drive_thu_muc_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    drive_html_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    drive_json_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    drive_ghi_chu_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    loi: Mapped[str | None] = mapped_column(Text, nullable=True)
+    nguoi_tao: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    xong_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
 # ---------- 🕒 mig 161: dấu vết lần sửa gần nhất của Dự toán hàng bán (anh Hiếu 29/10/2026) ----------
 from sqlalchemy import event as _sa_event
 from sqlalchemy.orm import Session as _SaSession
