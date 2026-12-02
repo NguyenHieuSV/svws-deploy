@@ -248,6 +248,7 @@ function viewHuongDan(chuaDangNhap){
     <li><b>Hủy phiên</b> (CEO / Admin): xóa lần chấm công nhầm để nhân viên chụp lại; ảnh trên Drive vào Thùng rác.</li>
     <li><b>☁ Google Drive:</b> xem số ảnh chờ chép; bấm "Đẩy ảnh còn thiếu lên Drive" nếu có lỗi.</li>
     <li><b>Tăng ca:</b> app tự ghi vào <b>Working time &amp; Overtime</b> (app chính) ở trạng thái <b>chờ duyệt</b>, ghi chú "[Chấm công ảnh]". Duyệt ở đó như đăng ký tăng ca thường; duyệt xong tự vào bảng lương. Ngày đã có tăng ca nhập tay thì app không ghi đè.</li>
+    <li><b>⚠ Tăng ca phải khai trước:</b> lúc chụp ảnh bắt đầu, ô <b>Dự kiến từ … đến …</b> chính là đăng ký giờ làm. Làm <b>ngoài khung đã khai</b> (về muộn hơn giờ «đến», đến sớm hơn giờ «từ») thì phần đó <b>chỉ tính 1/2</b> tăng ca; app nhắn riêng yêu cầu <b>báo cáo / giải trình</b> ở mục «⚠ Cần giải trình». Giải trình xong vẫn tính 1/2 — nên khai đúng giờ ngay từ đầu.</li>
     <li><b>👷 Nhân viên làm theo ca</b> (CEO / Admin bật / tắt trong tab Quản lý): thứ 2 – thứ 7 không theo khung 8:00–17:00 mà theo số giờ trong ngày — đủ 8 giờ là đủ công, vượt 8 giờ phần vượt là tăng ca; Chủ nhật, ngày lễ tính tăng ca như mọi người (cả ca).</li>
     <li><b>📅 Ngày lễ</b> (CEO / Admin): thêm / xóa trong tab Quản lý — nhớ thêm lịch nghỉ Tết âm lịch mỗi năm. Thêm / xóa xong app tự tính lại tăng ca ngày đó.</li></ul>`):""}
   ${chuaDangNhap?`<button class="btn big" data-act="toLogin" style="margin-top:6px">Về trang đăng nhập</button>`:""}
@@ -284,19 +285,32 @@ function gioMacDinh(){const p=vnParts(nowSv());const tu=`${p.H}:${p.M}`;const hh
   return {tu,den:hh<17?"17:00":`${pad(Math.min(23,hh+1))}:${hh>=23?"59":p.M}`};}
 function oKeHoach(pre){const g=gioMacDinh();return `
     <label class="f">Mục tiêu hoàn thành công việc hôm nay *<textarea class="i" name="muc_tieu" id="${pre}MT" rows="2" maxlength="1000" placeholder="vd: Lắp xong 2 bơm định lượng + đi ống hóa chất tới bể phản ứng"></textarea></label>
-    <div class="row"><label class="f">Dự kiến từ *<input class="i" type="time" name="gio_tu" id="${pre}TU" value="${g.tu}"></label><label class="f">đến *<input class="i" type="time" name="gio_den" id="${pre}DEN" value="${g.den}"></label></div>`;}
+    <div class="row"><label class="f">Dự kiến từ *<input class="i" type="time" name="gio_tu" id="${pre}TU" value="${g.tu}"></label><label class="f">đến *<input class="i" type="time" name="gio_den" id="${pre}DEN" value="${g.den}"></label></div>
+    <div class="note" style="margin-top:-2px">⚠ Định làm quá giờ quy định thì khai đúng giờ <b>đến</b> — làm ngoài khung giờ đã khai chỉ tính <b>1/2</b> tăng ca và phải giải trình. Ca qua đêm: khai «đến» nhỏ hơn «từ» (vd 22:00 → 06:00).</div>`;}
 function docKeHoach(pre){const mt=($(pre+"MT")?.value||"").trim(),tu=$(pre+"TU")?.value||"",den=$(pre+"DEN")?.value||"";
   if(mt.length<3){toast("Nhập mục tiêu hoàn thành công việc hôm nay");$(pre+"MT")?.focus();return null;}
   if(!tu||!den){toast("Nhập giờ dự kiến từ… đến…");return null;}
-  if(den<=tu){toast("Giờ dự kiến kết thúc phải sau giờ bắt đầu");return null;}
+  if(den===tu){toast("Giờ dự kiến kết thúc phải khác giờ bắt đầu");return null;}   // đến < từ = ca qua đêm
   return {muc_tieu:mt,gio_tu:tu,gio_den:den};}
-function sesRow(r,adm){
+// ⚠ Tăng ca ngoài khung giờ dự kiến đã khai (anh Hiếu 02/12/2026): chỉ tính 1/2, NV phải báo cáo / giải trình.
+function oGiaiTrinh(r,adm,coForm){
+  const dau=`<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#fff4e5;border:1px solid #f0b75e;font-size:14px">
+    <b style="color:#a35a00">⚠ Tăng ca không đăng ký ${dur(r.ot_khong_dk_phut)}</b> <span class="note">(ngoài giờ dự kiến ${h(r.gio_du_kien_tu||"?")}–${h(r.gio_du_kien_den||"?")} — tính 1/2)</span>`;
+  if(r.giai_trinh)return dau+`<div style="margin-top:4px"><b>Giải trình:</b> ${h(r.giai_trinh)} <span class="note">· ${h((r.giai_trinh_luc||"").replace("T"," "))}</span></div>`
+    +(!adm?`<button class="btn gh sm" style="margin-top:4px" data-act="gtMo" data-id="${r.id}">Sửa giải trình</button>`:"")+(S.gtMo===r.id&&!adm?oGtForm(r):"")+`</div>`;
+  return dau+(adm?`<div style="margin-top:4px;color:var(--red)"><b>Chưa giải trình</b> — đã nhắn nhân viên báo cáo.</div>`
+    :coForm?oGtForm(r):`<div style="margin-top:4px;color:var(--red)"><b>Chưa giải trình</b> — gửi ở mục «⚠ Cần giải trình» phía trên.</div>`)+`</div>`;
+}
+function oGtForm(r){return `<textarea class="i" id="gt${r.id}" rows="2" maxlength="2000" style="margin-top:6px" placeholder="Báo cáo lý do làm thêm giờ: việc gì, ai yêu cầu, vì sao không khai trước…">${h(r.giai_trinh||"")}</textarea>
+  <button class="btn sm" data-act="gtGui" data-id="${r.id}">Gửi giải trình</button>`;}
+function sesRow(r,adm,coForm){
   const cb=(r.canh_bao||[]).map(c=>`<span class="cb">⚠ ${h(c)}</span>`).join("");
   return `<div class="ses">${thumb(r,"bat-dau")}${thumb(r,"ket-thuc")}<div>
     <h3>${h(r.ten_cong_viec)}${r.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3>${adm?`<div class="note">${h(r.ho_ten)}${r.ma_nv?" · "+h(r.ma_nv):""}</div>`:""}
     <div><span class="tm">${gio(r.bat_dau_luc)}</span> → <span class="tm">${r.ket_thuc_luc?gio(r.ket_thuc_luc):"đang làm"}</span> <span class="note">${ngay(r.bat_dau_luc)}${r.so_phut!=null?" · "+dur(r.so_phut):""}</span></div>
     ${r.drive_bat_dau||r.drive_ket_thuc?`<div style="font-size:13px;margin-top:3px">☁ Drive: ${[[r.drive_bat_dau,"ảnh bắt đầu"],[r.drive_ket_thuc,"ảnh kết thúc"]].filter(x=>x[0]&&/^https:\/\/drive\.google\.com\//.test(x[0])).map(x=>`<a href="${h(x[0])}" target="_blank" rel="noopener">${x[1]}</a>`).join(" · ")}</div>`:""}
     ${(r.tang_ca||[]).length?`<div style="font-size:13px;margin-top:3px;color:var(--navy)">⏱ Tăng ca: ${r.tang_ca.map(x=>`<b>${x.gio}h</b> ${h(x.ten)}`).join(" · ")} <span class="note">(chờ duyệt ở Working time)</span></div>`:""}
+    ${r.ot_khong_dk_phut?oGiaiTrinh(r,adm,coForm):""}
     ${r.muc_tieu?`<div class="kh"><b>Mục tiêu</b>${r.gio_du_kien_tu?` <span class="note">(dự kiến ${h(r.gio_du_kien_tu)}–${h(r.gio_du_kien_den)})</span>`:""}: ${h(r.muc_tieu)}
       ${r.phan_tram!=null?`<div style="margin-top:4px"><b>Hoàn thành ${r.phan_tram}%</b><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.phan_tram))}%"></i></div></div>`:""}
       ${r.tu_danh_gia?`<div style="margin-top:4px"><b>Tự đánh giá:</b> ${h(r.tu_danh_gia)}</div>`:""}
@@ -350,6 +364,9 @@ function viewViec(){
         :`<button class="btn red big" data-act="moKH" data-id="${v.id}">Bắt đầu việc này</button>`}</div>`;
   }
   s+=`</div>`;
+  const canGT=me.gan_day.filter(r=>r.ot_khong_dk_phut&&!r.giai_trinh);
+  if(canGT.length)s+=`<div class="panel r" style="border:2px solid #f0b75e"><h2>⚠ Cần giải trình (${canGT.length})</h2>
+    <p class="note">Anh/chị đã làm quá giờ dự kiến đã khai mà không đăng ký tăng ca — phần đó chỉ tính 1/2. Vui lòng báo cáo lý do.</p>${canGT.map(r=>sesRow(r,false,true)).join("")}</div>`;
   if(me.gan_day.length)s+=`<div class="panel r"><h2>Lịch sử gần đây</h2>${me.gan_day.map(r=>sesRow(r,false)).join("")}</div>`;
   return s;
 }
@@ -444,7 +461,7 @@ function viewQl(){
     <button class="btn gh" data-act="xls">Xuất Excel</button></div>`;
   if(!ds)s+=`<p class="note">Đang tải…</p>`;
   else{
-    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.gio_tang_ca?` · tăng ca ${t.gio_tang_ca}h`:""}${t.lam_theo_ca?` · <span class="note">👷 theo ca</span>`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
+    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.gio_tang_ca?` · tăng ca ${t.gio_tang_ca}h`:""}${t.lam_theo_ca?` · <span class="note">👷 theo ca</span>`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}${t.ot_khong_dk_phien?` · <span style="color:#a35a00">⚠ ${t.ot_khong_dk_phien} lần OT không đăng ký${t.chua_giai_trinh?` (${t.chua_giai_trinh} chưa giải trình)`:""}</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
     s+=ds.phien.map(r=>sesRow(r,true)).join("");
     if(ds.so_phien>ds.phien.length)s+=`<p class="note">Hiện ${ds.phien.length}/${ds.so_phien} phiên — xuất Excel để xem đủ.</p>`;
   }
@@ -541,7 +558,8 @@ async function guiCho(chuDong){
           try{r=await (await api("/cham-cong-anh/"+e.cc_id+"/ket-thuc",{method:"POST",body:fd})).json();
             const tc=(r.tang_ca||[]).map(x=>x.gio+"h "+x.ten).join(", ");
             tb="Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%"+(tc?" · tăng ca "+tc:"");
-            if((r.canh_bao_cong||[]).length)S.qLoi.push("⚠ "+r.canh_bao_cong.join("; "));}
+            if((r.canh_bao_cong||[]).length)S.qLoi.push("⚠ "+r.canh_bao_cong.join("; "));
+            if(r.ot_khong_dk_phut)S.qLoi.push("⚠ «"+r.ten_cong_viec+"»: làm ngoài giờ dự kiến đã khai "+dur(r.ot_khong_dk_phut)+" — phần này chỉ tính 1/2 tăng ca. Vui lòng giải trình ở mục «⚠ Cần giải trình» bên dưới.");}
           catch(err){if(err.status!==409||!/đã kết thúc/.test(err.message))throw err;tb="Phiên đã ghi KẾT THÚC trước đó";}}
         S.q.shift();await hcDel(e.k);gui++;
       }catch(err){if(err.mang){mang=true;break;}await boCho(e,`${nhanLoai(e)} «${e.ten}»: ${err.message}`);}
@@ -584,6 +602,13 @@ document.addEventListener("click",async e=>{
     S.pick={k,id,kh,pt,tdg};$("cam").click();}
   else if(a==="moKH"){S.moKH=Number(t.dataset.id);render();setTimeout(()=>$("kh"+t.dataset.id+"MT")?.focus(),50);}
   else if(a==="dongKH"){S.moKH=null;render();}
+  else if(a==="gtMo"){S.gtMo=S.gtMo===Number(t.dataset.id)?null:Number(t.dataset.id);render();}
+  else if(a==="gtGui"){const id=t.dataset.id,nd=($("gt"+id)?.value||"").trim();
+    if(nd.length<5){toast("Nhập lý do làm thêm giờ (việc gì, ai yêu cầu, vì sao không khai trước)");$("gt"+id)?.focus();return;}
+    busy("Đang gửi giải trình…");
+    try{await api("/cham-cong-anh/"+id+"/giai-trinh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({noi_dung:nd})});
+      S.gtMo=null;toast("Đã gửi giải trình — quản lý sẽ xem khi duyệt tăng ca");await loadMe();}
+    catch(err){toast(err.message);}finally{busy("");}}
   else if(a==="dgLuu"){const id=t.dataset.id,sao=$("dgSao"+id).value;if(!sao){toast("Chọn số sao");return;}
     try{await api("/cham-cong-anh/"+id+"/danh-gia",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sao:Number(sao),nhan_xet:$("dgNx"+id).value})});
       toast("Đã lưu đánh giá");loadDs();}catch(err){toast(err.message);}}
