@@ -190,12 +190,33 @@ def _phut(r: ChamCongAnh):
     return round((r.ket_thuc_luc - r.bat_dau_luc).total_seconds() / 60) if r.ket_thuc_luc else None
 
 
-def _tang_ca(r: ChamCongAnh, le) -> list[dict]:
-    t = cong.phut_tang_ca_phien(r, le or ())
+def _tang_ca(r: ChamCongAnh, le, tcm: dict | None = None) -> list[dict]:
+    t = tcm[r.id] if tcm and r.id in tcm else cong.phut_tang_ca_phien(r, le or ())
     return [{"loai": k, "ten": cong.TEN_OT[k], "gio": cong._gio_tron(v)} for k, v in t.items() if cong._gio_tron(v) > 0]
 
 
-def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None) -> dict:
+def _tc_map(db: Session, rows) -> dict[int, dict[str, float]]:
+    """Phiên của NV LÀM THEO CA → {id phiên: {"OT_THUONG": phút vượt 8h}} (tính cùng các phiên khác bắt đầu cùng ngày).
+    Phiên của NV thường không có trong map → _tang_ca dùng quy tắc 8:00–17:00 / CN / lễ."""
+    rows = [r for r in rows if r is not None]
+    nv_ids = {r.nhan_vien_id for r in rows}
+    if not nv_ids:
+        return {}
+    theo_ca = {i for (i,) in db.query(NhanVien.id).filter(NhanVien.id.in_(nv_ids), NhanVien.lam_theo_ca.is_(True)).all()}
+    rows = [r for r in rows if r.nhan_vien_id in theo_ca]
+    if not rows:
+        return {}
+    d1 = min(r.bat_dau_luc.date() for r in rows)
+    d2 = max(r.bat_dau_luc.date() for r in rows)
+    cung_ngay = (db.query(ChamCongAnh).filter(ChamCongAnh.nhan_vien_id.in_(theo_ca),
+                                              ChamCongAnh.bat_dau_luc >= datetime.combine(d1, time.min),
+                                              ChamCongAnh.bat_dau_luc < datetime.combine(d2 + timedelta(days=1), time.min))
+                 .all())
+    tc = cong.tang_ca_theo_ca(cung_ngay)
+    return {r.id: ({"OT_THUONG": tc[r.id][0]} if r.id in tc else {}) for r in rows}
+
+
+def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None, tcm=None) -> dict:
     gps = lambda la, lo, ss: {"vi_do": la, "kinh_do": lo, "sai_so": ss} if la is not None else None
     return {"id": r.id, "giao_viec_id": r.giao_viec_id, "nhan_vien_id": r.nhan_vien_id, "ho_ten": ho_ten, "ma_nv": ma_nv,
             "ten_cong_viec": r.ten_cong_viec, "ma_du_an": r.ma_du_an,
@@ -208,7 +229,7 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None) -> dict
             "muc_tieu": r.muc_tieu, "gio_du_kien_tu": r.gio_du_kien_tu, "gio_du_kien_den": r.gio_du_kien_den,
             "phan_tram": r.phan_tram, "tu_danh_gia": r.tu_danh_gia, "ql_sao": r.ql_sao, "ql_nhan_xet": r.ql_nhan_xet,
             "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None,
-            "tang_ca": _tang_ca(r, le)}
+            "tang_ca": _tang_ca(r, le, tcm)}
 
 
 @router.get("/gio")
@@ -244,8 +265,10 @@ def cua_toi(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dun
     tu_all = _tu_nhap_map(db, [r.giao_viec_id for r in phien.limit(20).all()] + ([mo.giao_viec_id] if mo else []))
     gan = phien.limit(20).all()
     le = _le_cua(db, gan + ([mo] if mo else []))
+    tcm = _tc_map(db, gan)
+    out["nhan_vien"]["lam_theo_ca"] = bool(nv.lam_theo_ca)
     out["dang_mo"] = _ra(mo, nv.ho_ten, nv.ma, tu_all.get(mo.giao_viec_id) == nd.id, le) if mo else None
-    out["gan_day"] = [_ra(r, nv.ho_ten, nv.ma, tu_all.get(r.giao_viec_id) == nd.id, le) for r in gan]
+    out["gan_day"] = [_ra(r, nv.ho_ten, nv.ma, tu_all.get(r.giao_viec_id) == nd.id, le, tcm) for r in gan]
     return out
 
 
@@ -386,7 +409,8 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
         chat = {"hen_gui": True}
     else:
         chat = _bao_nhom_tang_ca(*tham_so)
-    out = _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id, _le_cua(db, [r]))
+    out = _ra(r, nv.ho_ten, nv.ma, _tu_nhap_map(db, [r.giao_viec_id]).get(r.giao_viec_id) == nd.id, _le_cua(db, [r]),
+              _tc_map(db, [r]))
     out["canh_bao_cong"] = bo_qua
     out["chat_tang_ca"] = chat
     return out
@@ -463,6 +487,7 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
     rows = _phien_khoang(db, d1, d2, nhan_vien_id)
     tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
     le = cong.ngay_le_trong(db, d1 - timedelta(days=1), d2 + timedelta(days=1))
+    tcm = _tc_map(db, [r for r, _ in rows])
     tong = {}
     for r, nv in rows:
         t = tong.setdefault(nv.id, {"nhan_vien_id": nv.id, "ho_ten": nv.ho_ten, "ma_nv": nv.ma,
@@ -471,7 +496,8 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
         t["dang_mo"] += r.ket_thuc_luc is None
         t["tong_phut"] += _phut(r) or 0
         t["canh_bao"] += bool(_canh_bao(r))
-        t["gio_tang_ca"] = round(t.get("gio_tang_ca", 0) + sum(x["gio"] for x in _tang_ca(r, le)), 2)
+        t["lam_theo_ca"] = bool(nv.lam_theo_ca)
+        t["gio_tang_ca"] = round(t.get("gio_tang_ca", 0) + sum(x["gio"] for x in _tang_ca(r, le, tcm)), 2)
         if r.phan_tram is not None:
             t.setdefault("_pt", []).append(r.phan_tram)
         if r.ql_sao:
@@ -486,7 +512,7 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
             tong[nv.id]["cho_danh_gia"] += 1
     return {"tu": str(d1), "den": str(d2),
             "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id,
-                          le) for r, nv in rows[:500]],
+                          le, tcm) for r, nv in rows[:500]],
             "tong": sorted(tong.values(), key=lambda x: x["ho_ten"]), "so_phien": len(rows)}
 
 
@@ -500,6 +526,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
     rows = _phien_khoang(db, d1, d2, nhan_vien_id)
     tu = _tu_nhap_map(db, [r.giao_viec_id for r, _ in rows])
     le = cong.ngay_le_trong(db, d1 - timedelta(days=1), d2 + timedelta(days=1))
+    tcm = _tc_map(db, [r for r, _ in rows])
     wb = Workbook(); ws = wb.active; ws.title = "Cham cong tac vu"
     ws.append([f"BẢNG CHẤM CÔNG THEO TÁC VỤ — {d1:%d/%m/%Y} đến {d2:%d/%m/%Y} (giờ máy chủ, GMT+7)"])
     ws["A1"].font = Font(bold=True, size=13)
@@ -521,8 +548,9 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
                    "Mở ảnh" if r.drive_bd_id else "", "Mở ảnh" if r.drive_kt_id else "",
                    r.muc_tieu or "", f"{r.gio_du_kien_tu}–{r.gio_du_kien_den}" if r.gio_du_kien_tu else "",
                    r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or "",
-                   sum(x["gio"] for x in _tang_ca(r, le)) or None,
-                   ", ".join(f'{x["gio"]:g}h {x["ten"]}' for x in _tang_ca(r, le))])
+                   sum(x["gio"] for x in _tang_ca(r, le, tcm)) or None,
+                   ", ".join(f'{x["gio"]:g}h {x["ten"]}' + (" (theo ca, vượt 8h)" if r.id in tcm else "")
+                             for x in _tang_ca(r, le, tcm))])
         for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
             if fid:
                 ws.cell(ws.max_row, cot).hyperlink = drive_gateway.link_tep(fid)
@@ -549,7 +577,39 @@ def ds_nhan_vien(db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguo
     rows = (db.query(NhanVien, NguoiDung.email).outerjoin(NguoiDung, NguoiDung.id == NhanVien.nguoi_dung_id)
             .filter(NhanVien.trang_thai == "DANG_LAM").order_by(NhanVien.ho_ten).all())
     return [{"id": nv.id, "ho_ten": nv.ho_ten, "ma": nv.ma, "chuc_danh": nv.chuc_danh,
-             "email": (em or nv.email or "").lower() or None, "co_tai_khoan": bool(nv.nguoi_dung_id)} for nv, em in rows]
+             "email": (em or nv.email or "").lower() or None, "co_tai_khoan": bool(nv.nguoi_dung_id),
+             "lam_theo_ca": bool(nv.lam_theo_ca)} for nv, em in rows]
+
+
+class LamTheoCaVao(BaseModel):
+    lam_theo_ca: bool
+
+
+@router.put("/nhan-vien/{nv_id}/lam-theo-ca")
+def dat_lam_theo_ca(nv_id: int, data: LamTheoCaVao, db: Session = Depends(get_db),
+                    nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """👷 CEO / Admin bật / tắt «làm theo ca» cho NV (anh Hiếu 02/12/2026): theo ca → tăng ca = phần vượt 8h/ngày,
+    CN / lễ như ngày thường. Đổi xong tính lại tăng ca các ngày có chấm công ảnh từ đầu THÁNG TRƯỚC tới nay."""
+    if _ma_vt(nd) not in ("CEO", "ADMIN"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ CEO / Admin đổi chế độ làm theo ca")
+    nv = db.get(NhanVien, nv_id)
+    if nv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy nhân viên")
+    cu = bool(nv.lam_theo_ca)
+    nv.lam_theo_ca = data.lam_theo_ca
+    db.flush()
+    hom_nay = gio_hien_tai().date()
+    tu = (hom_nay.replace(day=1) - timedelta(days=1)).replace(day=1)
+    ngay = set()
+    for r in db.query(ChamCongAnh).filter(ChamCongAnh.nhan_vien_id == nv_id,
+                                          ChamCongAnh.bat_dau_luc >= datetime.combine(tu, time.min)).all():
+        ngay.update(cong.cac_ngay_cua(r))
+    bo_qua = _noi_app_chinh(db, nv_id, ngay) if (ngay and cu != data.lam_theo_ca) else []
+    ghi_audit(db, nd.id, "SUA", "nhan_vien", nv_id, cu={"lam_theo_ca": cu},
+              moi={"lam_theo_ca": data.lam_theo_ca, "tinh_lai_ngay": len(ngay)})
+    db.commit()
+    return {"id": nv_id, "ho_ten": nv.ho_ten, "lam_theo_ca": bool(nv.lam_theo_ca),
+            "tinh_lai_ngay": len(ngay) if cu != data.lam_theo_ca else 0, "bo_qua": bo_qua}
 
 
 @router.delete("/{cc_id}")
