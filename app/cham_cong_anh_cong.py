@@ -7,8 +7,8 @@
      • Chủ nhật → toàn bộ thời gian → OT_CUOI_TUAN.   • Ngày lễ (bảng ngay_le) → toàn bộ → OT_LE.
    Phiên qua nửa đêm được tách theo từng ngày. Làm tròn XUỐNG theo khối 15 phút (17:00 → 17:10 không tính).
    NV LÀM THEO CA (nhan_vien.lam_theo_ca, anh Hiếu 02/12/2026): không theo khung 8:00–17:00 mà theo SỐ GIỜ TRONG NGÀY —
-   cộng các phiên BẮT ĐẦU trong ngày (ca đêm qua 0h vẫn tính cho ngày vào ca); ≤ 8h = đủ công; phần vượt 8h → OT_THUONG;
-   Chủ nhật / ngày lễ tính như ngày thường.
+   cộng các phiên BẮT ĐẦU trong ngày (ca đêm qua 0h vẫn tính cho ngày vào ca); ≤ 8h = đủ công; phần vượt 8h → OT_THUONG.
+   Ca vào Chủ nhật / ngày lễ: như mọi người — TOÀN BỘ ca là tăng ca (OT_CUOI_TUAN / OT_LE) (anh Hiếu 02/12/2026 12:01).
    Dòng tăng ca do app ghi có ghi_chu bắt đầu bằng NHAN, trạng thái CHO_DUYET → quản lý duyệt ở Working time như
    đăng ký OT thường (duyệt xong tự cập nhật bảng lương — nhan_su._wt_dong_bo_luong). Số giờ đổi sau khi đã duyệt /
    từ chối → về lại CHO_DUYET để duyệt lại. Ngày đó đã có dòng OT cùng loại do người nhập (đăng ký / HR ghi) →
@@ -61,21 +61,28 @@ def chia_tang_ca(bd: datetime, kt: datetime, le: dict | set) -> dict[tuple[date,
     return out
 
 
-def tang_ca_theo_ca(phien) -> dict[int, tuple[float, datetime, datetime]]:
-    """NV làm theo ca: cộng dồn các phiên đã xong BẮT ĐẦU cùng ngày (theo giờ bắt đầu); phần vượt 8h → tăng ca.
-    Trả {id phiên: (phút tăng ca, lúc bắt đầu phần tăng ca, lúc kết thúc)} — chỉ các phiên có tăng ca."""
+def tang_ca_theo_ca(phien, le: dict | set = ()) -> dict[int, tuple[float, datetime, datetime, str]]:
+    """NV làm theo ca, xếp theo NGÀY VÀO CA (ngày bắt đầu phiên):
+    • Chủ nhật / ngày lễ → toàn bộ phiên là tăng ca OT_CUOI_TUAN / OT_LE (như mọi người).
+    • Thứ 2 – thứ 7 → cộng dồn các phiên đã xong trong ngày theo giờ bắt đầu; phần vượt 8h → OT_THUONG.
+    Trả {id phiên: (phút tăng ca, lúc bắt đầu phần tăng ca, lúc kết thúc, loại)} — chỉ các phiên có tăng ca."""
     theo_ngay: dict[date, list] = {}
     for p in phien:
         if p.ket_thuc_luc and p.ket_thuc_luc > p.bat_dau_luc:
             theo_ngay.setdefault(p.bat_dau_luc.date(), []).append(p)
-    out: dict[int, tuple[float, datetime, datetime]] = {}
-    for ds in theo_ngay.values():
+    out: dict[int, tuple[float, datetime, datetime, str]] = {}
+    for d, ds in theo_ngay.items():
+        nghi = "OT_LE" if d in le else ("OT_CUOI_TUAN" if d.weekday() == 6 else None)
+        if nghi:                                       # vào ca Chủ nhật / lễ → cả ca là tăng ca
+            for p in ds:
+                out[p.id] = ((p.ket_thuc_luc - p.bat_dau_luc).total_seconds() / 60, p.bat_dau_luc, p.ket_thuc_luc, nghi)
+            continue
         da = 0.0                                       # phút đã làm trong ngày trước phiên này
         for p in sorted(ds, key=lambda x: (x.bat_dau_luc, x.id or 0)):
             dai = (p.ket_thuc_luc - p.bat_dau_luc).total_seconds() / 60
             con = max(0.0, GIO_CA_NGAY * 60 - da)      # phút còn trong 8h chuẩn
             if dai > con:
-                out[p.id] = (dai - con, p.bat_dau_luc + timedelta(minutes=con), p.ket_thuc_luc)
+                out[p.id] = (dai - con, p.bat_dau_luc + timedelta(minutes=con), p.ket_thuc_luc, "OT_THUONG")
             da += dai
     return out
 
@@ -110,7 +117,7 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
              .all())
     le = ngay_le_trong(db, d_min - timedelta(days=2), d_max)
     theo_ca = la_theo_ca(db, nv_id)
-    tc = tang_ca_theo_ca(phien) if theo_ca else {}
+    tc = tang_ca_theo_ca(phien, le) if theo_ca else {}
     for d in cac_ngay:
         # 1) giờ vào / giờ ra bảng cham_cong
         vao = [p.bat_dau_luc.time() for p in phien if p.bat_dau_luc.date() == d]
@@ -129,8 +136,8 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
         # 2) tăng ca theo loại
         tong: dict[str, list] = {}
         for p in phien:
-            if theo_ca:                                 # theo ca: phần vượt 8h của ngày vào ca, luôn là OT_THUONG
-                muc = ({(d, "OT_THUONG"): tc[p.id]} if p.id in tc and p.bat_dau_luc.date() == d else {})
+            if theo_ca:                                 # theo ca: tính cho ngày vào ca (vượt 8h / cả ca CN-lễ)
+                muc = ({(d, tc[p.id][3]): tc[p.id][:3]} if p.id in tc and p.bat_dau_luc.date() == d else {})
             else:
                 muc = chia_tang_ca(p.bat_dau_luc, p.ket_thuc_luc, le)
             for (dd, loai), (ph, dau, cuoi) in muc.items():
@@ -197,7 +204,8 @@ def tin_tang_ca(ho_ten: str, moi: list[dict], ten_viec: str | None = None, phan_
     dong = [f"🕐 *TĂNG CA (chấm công ảnh) — {ho_ten}*"]
     for x in sorted(moi, key=lambda z: (z["ngay"], z["loai"])):
         doi = f" (trước {x['cu']:g}h)" if x.get("cu") is not None else ""
-        loai = f"làm theo ca, vượt {GIO_CA_NGAY}h/ngày" if x.get("theo_ca") else nhan.get(x["loai"], x["loai"])
+        loai = (f"làm theo ca, vượt {GIO_CA_NGAY}h/ngày" if x.get("theo_ca") and x["loai"] == "OT_THUONG"
+                else nhan.get(x["loai"], x["loai"]))
         dong.append(f"• Ngày {x['ngay']:%d/%m}: {x['gio']:g}h ({loai}) · {x['tu']}–{x['den']}{doi}")
     if ten_viec:
         dong.append(f"• Công việc: {ten_viec[:150]}" + (f" — hoàn thành {phan_tram}%" if phan_tram is not None else ""))

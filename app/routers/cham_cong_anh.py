@@ -196,7 +196,8 @@ def _tang_ca(r: ChamCongAnh, le, tcm: dict | None = None) -> list[dict]:
 
 
 def _tc_map(db: Session, rows) -> dict[int, dict[str, float]]:
-    """Phiên của NV LÀM THEO CA → {id phiên: {"OT_THUONG": phút vượt 8h}} (tính cùng các phiên khác bắt đầu cùng ngày).
+    """Phiên của NV LÀM THEO CA → {id phiên: {loại: phút}} — thứ 2–7 phần vượt 8h (OT_THUONG, tính cùng các phiên khác
+    bắt đầu cùng ngày); vào ca Chủ nhật / lễ → cả phiên OT_CUOI_TUAN / OT_LE.
     Phiên của NV thường không có trong map → _tang_ca dùng quy tắc 8:00–17:00 / CN / lễ."""
     rows = [r for r in rows if r is not None]
     nv_ids = {r.nhan_vien_id for r in rows}
@@ -212,8 +213,8 @@ def _tc_map(db: Session, rows) -> dict[int, dict[str, float]]:
                                               ChamCongAnh.bat_dau_luc >= datetime.combine(d1, time.min),
                                               ChamCongAnh.bat_dau_luc < datetime.combine(d2 + timedelta(days=1), time.min))
                  .all())
-    tc = cong.tang_ca_theo_ca(cung_ngay)
-    return {r.id: ({"OT_THUONG": tc[r.id][0]} if r.id in tc else {}) for r in rows}
+    tc = cong.tang_ca_theo_ca(cung_ngay, cong.ngay_le_trong(db, d1, d2))
+    return {r.id: ({tc[r.id][3]: tc[r.id][0]} if r.id in tc else {}) for r in rows}
 
 
 def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None, tcm=None) -> dict:
@@ -549,7 +550,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
                    r.muc_tieu or "", f"{r.gio_du_kien_tu}–{r.gio_du_kien_den}" if r.gio_du_kien_tu else "",
                    r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or "",
                    sum(x["gio"] for x in _tang_ca(r, le, tcm)) or None,
-                   ", ".join(f'{x["gio"]:g}h {x["ten"]}' + (" (theo ca, vượt 8h)" if r.id in tcm else "")
+                   ", ".join(f'{x["gio"]:g}h {x["ten"]}' + (" (theo ca, vượt 8h)" if r.id in tcm and x["loai"] == "OT_THUONG" else "")
                              for x in _tang_ca(r, le, tcm))])
         for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
             if fid:
@@ -589,7 +590,7 @@ class LamTheoCaVao(BaseModel):
 def dat_lam_theo_ca(nv_id: int, data: LamTheoCaVao, db: Session = Depends(get_db),
                     nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     """👷 CEO / Admin bật / tắt «làm theo ca» cho NV (anh Hiếu 02/12/2026): theo ca → tăng ca = phần vượt 8h/ngày,
-    CN / lễ như ngày thường. Đổi xong tính lại tăng ca các ngày có chấm công ảnh từ đầu THÁNG TRƯỚC tới nay."""
+    CN / lễ vẫn tính tăng ca cả ca như mọi người. Đổi xong tính lại tăng ca các ngày có chấm công ảnh từ đầu THÁNG TRƯỚC tới nay."""
     if _ma_vt(nd) not in ("CEO", "ADMIN"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Chỉ CEO / Admin đổi chế độ làm theo ca")
     nv = db.get(NhanVien, nv_id)
