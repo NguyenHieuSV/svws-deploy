@@ -377,7 +377,9 @@ const TT_WT={CHO_DUYET:["⏳ Chờ duyệt","var(--warn)"],DA_DUYET:["✔ Đã d
 const THU=["CN","T2","T3","T4","T5","T6","T7"];
 const thuCua=k=>THU[new Date(k+"T12:00:00Z").getUTCDay()];
 async function loadNp(){try{S.np=await (await api("/nhan-su/working-time/cua-toi")).json();S.npLoi="";}catch(e){S.np=null;S.npLoi=e.message;}render();}
-async function loadCd(){try{const th=homNay().slice(0,7);S.cd=(await (await api("/nhan-su/working-time?thang="+th)).json()).cho_duyet||[];}catch(e){S.cd=null;}render();}
+// Khung "Chờ duyệt" chỉ hiện cho người có quyền DUYỆT Working time (như ở app chính); máy chủ vẫn kiểm quyền khi bấm.
+async function loadCd(){try{const th=homNay().slice(0,7);const j=await (await api("/nhan-su/working-time?thang="+th)).json();
+  S.cd=j.duoc_duyet===false?null:(j.cho_duyet||[]);}catch(e){S.cd=null;}render();}
 function demNgayPhep(tu,den){if(!tu)return 0;den=den||tu;if(den<tu)return -1;let n=0;
   for(let d=new Date(tu+"T12:00:00Z");d<=new Date(den+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+1))if(d.getUTCDay()!==0)n++;return n;}
 function viewNghiPhep(){
