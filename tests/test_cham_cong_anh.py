@@ -105,7 +105,8 @@ def test_chan_viec_nguoi_khac_va_hai_phien_mo(db):
 
 def test_anh_cu_bi_canh_bao(db):
     r = _bd(db, 1, db.get(m.NguoiDung, 1), tuoi="1800", vi_do=None, kinh_do=None, sai_so=None)
-    assert "Ảnh bắt đầu chụp trước khi gửi 30 phút" in r["canh_bao"] and "Không có GPS lúc bắt đầu" in r["canh_bao"]
+    assert "Ảnh bắt đầu chụp trước khi gửi 30 phút — giờ tính theo lúc chụp" in r["canh_bao"]
+    assert "Không có GPS lúc bắt đầu" in r["canh_bao"]
 
 
 def test_quyen_xem_anh_bang_cong_va_huy(db):
@@ -484,3 +485,25 @@ def test_tang_ca_tu_anh_bao_nhom_chat(db_cong, monkeypatch):
     # khung giờ gộp cả 5 phút ngoài giờ của phiên trước (17:00–17:05) → 17:00–19:45, tổng 2h20 làm tròn xuống 2.25h
     assert "TĂNG CA (chấm công ảnh) — Nguyễn Văn An" in tin and "Ngày 30/11: 2.25h (ngày thường) · 17:00–19:45" in tin
     assert "Đi ống PVC — hoàn thành 90%" in tin and "CHỜ DUYỆT" in tin
+
+
+def test_mat_song_gui_tre_lui_ve_luc_chup(db):
+    """App giữ ảnh chờ gửi khi mất sóng → máy chủ ghi giờ = lúc nhận − tuổi ảnh (≥ 1 phút), không chồng phiên trước."""
+    an = db.get(m.NguoiDung, 1)
+    db.gio["t"] = datetime(2026, 11, 30, 8, 20, 0)
+    r = _bd(db, 1, an, tuoi="1200")                                      # chụp 8:00, có sóng gửi lúc 8:20
+    assert r["bat_dau_luc"] == "2026-11-30T08:00:00"
+    assert any("giờ tính theo lúc chụp" in c for c in r["canh_bao"])
+    assert db.get(m.ChamCongAnh, r["id"]).tao_luc == datetime(2026, 11, 30, 8, 20, 0)   # vẫn lưu lúc máy chủ nhận
+    db.gio["t"] = datetime(2026, 11, 30, 8, 25, 0)
+    k = _kt(db, r["id"], an, tuoi="1800")                                # lùi 30' → 7:55 < bắt đầu → kẹp về 8:00
+    assert k["ket_thuc_luc"] == "2026-11-30T08:00:00" and k["so_phut"] == 0
+    db.gio["t"] = datetime(2026, 11, 30, 8, 30, 0)
+    r2 = _bd(db, 2, an, tuoi="1500")                                     # 8:05 < kết thúc phiên trước 8:00? không → 8:05
+    assert r2["bat_dau_luc"] == "2026-11-30T08:05:00"
+    db.gio["t"] = datetime(2026, 11, 30, 9, 0, 0)
+    _kt(db, r2["id"], an, tuoi="40")                                     # < 1 phút → giữ giờ máy chủ 9:00
+    assert db.get(m.ChamCongAnh, r2["id"]).ket_thuc_luc == datetime(2026, 11, 30, 9, 0, 0)
+    db.gio["t"] = datetime(2026, 11, 30, 9, 10, 0)
+    r3 = _bd(db, 1, an, tuoi="1500")                                     # 8:45 chồng phiên trước (xong 9:00) → 9:00
+    assert r3["bat_dau_luc"] == "2026-11-30T09:00:00"

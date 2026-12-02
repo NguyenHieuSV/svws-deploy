@@ -55,6 +55,7 @@ MODULE = "nhan_su"
 ANH_TOI_DA = 15 * 1024 * 1024
 TUOI_ANH_CANH_BAO = 300          # giây: ảnh chụp trước lúc gửi quá 5 phút → cảnh báo «không chụp tức thời»
 TUOI_ANH_TOI_DA = 1800           # giây: quá 30 phút → TỪ CHỐI (anh Hiếu 29/11/2026: chừa 30' cho công trường sóng yếu)
+TUOI_ANH_LUI_GIO = 60            # giây: ảnh gửi trễ từ 1 phút (mất sóng, app giữ ảnh chờ gửi) → giờ ghi nhận lùi về lúc chụp
 GPS_KEM = 200                    # mét
 
 
@@ -128,10 +129,23 @@ async def _doc_anh(anh: UploadFile) -> bytes:
     return data
 
 
-def _dong_dau(data: bytes, loai: str, luc: datetime, nv: NhanVien, ten_viec: str, gps, them: str | None = None) -> bytes:
+def _luc_chup(nhan: datetime, tuoi: int | None, san: datetime | None = None) -> datetime:
+    """Giờ ghi nhận = giờ MÁY CHỦ nhận ảnh. Ảnh gửi trễ ≥ 1 phút (mất sóng, app giữ ảnh chờ gửi) → lùi về lúc chụp
+    = lúc nhận − tuổi ảnh (tuổi đo bằng chính đồng hồ điện thoại: lúc gửi − lúc chụp, nên chỉnh giờ máy không lệch).
+    Không lùi quá 30 phút và không lùi trước mốc `san` (vd giờ bắt đầu phiên / giờ kết thúc phiên trước)."""
+    if tuoi is None or tuoi < TUOI_ANH_LUI_GIO:
+        return nhan
+    luc = nhan - timedelta(seconds=min(tuoi, TUOI_ANH_TOI_DA))
+    return max(luc, san) if san is not None else luc
+
+
+def _dong_dau(data: bytes, loai: str, luc: datetime, nv: NhanVien, ten_viec: str, gps, them: str | None = None,
+              nhan: datetime | None = None) -> bytes:
     dong = [f"{'BẮT ĐẦU' if loai == 'bd' else 'KẾT THÚC'}  {luc:%d/%m/%Y %H:%M:%S} (GMT+7)",
             f"{nv.ho_ten}{' · ' + nv.ma if nv.ma else ''} — {ten_viec}",
             *([them] if them else []),
+            *([f"Mất sóng: máy chủ nhận lúc {nhan:%H:%M:%S}, gửi trễ {round((nhan - luc).total_seconds() / 60)} phút"]
+              if nhan is not None and nhan != luc else []),
             "SVWS · giờ máy chủ" + (f" · GPS {gps[0]:.5f}, {gps[1]:.5f}" + (f" ±{gps[2]} m" if gps[2] is not None else "")
                                     if gps[0] is not None else " · không có GPS")]
     try:
@@ -178,7 +192,7 @@ def _canh_bao(r: ChamCongAnh) -> list[str]:
         if nhan == "kết thúc" and r.ket_thuc_luc is None:
             continue
         if tuoi is not None and tuoi > TUOI_ANH_CANH_BAO:
-            cb.append(f"Ảnh {nhan} chụp trước khi gửi {round(tuoi / 60)} phút")
+            cb.append(f"Ảnh {nhan} chụp trước khi gửi {round(tuoi / 60)} phút — giờ tính theo lúc chụp")
         if la is None:
             cb.append(f"Không có GPS lúc {nhan}")
         elif ss is not None and ss > GPS_KEM:
@@ -321,7 +335,7 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
                   muc_tieu: str | None = Form(None), gio_tu: str | None = Form(None), gio_den: str | None = Form(None),
                   bg: BackgroundTasks = None,
                   db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
-    luc = gio_hien_tai().replace(microsecond=0)            # chốt giờ MÁY CHỦ ngay khi nhận ảnh
+    nhan = gio_hien_tai().replace(microsecond=0)           # chốt giờ MÁY CHỦ ngay khi nhận ảnh
     nv = _nv_bat_buoc(db, nd)
     g = db.get(GiaoViec, giao_viec_id)
     if g is None or g.nhan_vien_id != nv.id:
@@ -334,14 +348,17 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
-    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps, f"Mục tiêu ({gtu}–{gden}): {mt}")
+    kt_truoc = db.query(func.max(ChamCongAnh.ket_thuc_luc)).filter(ChamCongAnh.nhan_vien_id == nv.id).scalar()
+    luc = _luc_chup(nhan, tuoi, kt_truoc)                  # gửi trễ (mất sóng) → lúc chụp, không chồng phiên trước
+    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps, f"Mục tiêu ({gtu}–{gden}): {mt}", nhan)
     r = ChamCongAnh(giao_viec_id=g.id, nhan_vien_id=nv.id, ten_cong_viec=g.ten_cong_viec, ma_du_an=g.ma_du_an,
                     muc_tieu=mt, gio_du_kien_tu=gtu, gio_du_kien_den=gden,
                     bat_dau_luc=luc, anh_bat_dau="", bd_vi_do=gps[0], bd_kinh_do=gps[1], bd_sai_so=gps[2],
-                    bd_tuoi_anh=tuoi, ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=luc)
+                    bd_tuoi_anh=tuoi, ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=nhan)
     db.add(r); db.flush()
     r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
-    ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None})
+    ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None,
+                                                             **({"may_chu_nhan": str(nhan)} if nhan != luc else {})})
     _noi_app_chinh(db, nv.id, [luc.date()])
     db.commit()
     _hen_dong_bo(bg)
@@ -355,7 +372,7 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
                    phan_tram: str | None = Form(None), tu_danh_gia: str | None = Form(None),
                    bg: BackgroundTasks = None,
                    db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
-    luc = gio_hien_tai().replace(microsecond=0)
+    nhan = gio_hien_tai().replace(microsecond=0)
     nv = _nv_bat_buoc(db, nd)
     r = db.get(ChamCongAnh, cc_id)
     if r is None or r.nhan_vien_id != nv.id:
@@ -366,14 +383,16 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
     tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
-    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps, f"Hoàn thành {pt}% mục tiêu trong ngày")
+    luc = _luc_chup(nhan, tuoi, r.bat_dau_luc)             # gửi trễ (mất sóng) → lúc chụp, không trước giờ bắt đầu
+    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps, f"Hoàn thành {pt}% mục tiêu trong ngày", nhan)
     r.phan_tram, r.tu_danh_gia = pt, (tu_danh_gia or "").strip()[:2000] or None
     r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], tuoi
     r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     gc = (ghi_chu or "").strip()[:1000]
     if gc:
         r.ghi_chu = ((r.ghi_chu + "\n") if r.ghi_chu else "") + gc
-    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r), "phan_tram": pt})
+    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, moi={"ket_thuc": str(luc), "phut": _phut(r), "phan_tram": pt,
+                                                             **({"may_chu_nhan": str(nhan)} if nhan != luc else {})})
     kq_ot: dict = {}
     bo_qua = _noi_app_chinh(db, nv.id, cong.cac_ngay_cua(r), ket_qua=kq_ot)
     db.commit()

@@ -104,7 +104,7 @@ const $=id=>document.getElementById(id);
 const h=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let API=location.origin,TOKEN=null;
 try{API=(localStorage.getItem("svws_api")||location.origin).replace(/\/$/,"");TOKEN=localStorage.getItem("svws_token");}catch(e){}
-const S={login:!TOKEN,view:"login",dk:null,err:"",me:null,tab:"viec",off:0,nv:[],ds:null,f:{},thumbs:{},pick:null};
+const S={login:!TOKEN,view:"login",dk:null,err:"",me:null,tab:"viec",off:0,nv:[],ds:null,f:{},thumbs:{},pick:null,q:[],qLoi:[],offline:false};
 const pad=n=>String(n).padStart(2,"0");
 const nowSv=()=>Date.now()+S.off;
 const vnParts=ms=>{const d=new Date(ms+7*3600e3);return{y:d.getUTCFullYear(),m:pad(d.getUTCMonth()+1),d:pad(d.getUTCDate()),H:pad(d.getUTCHours()),M:pad(d.getUTCMinutes()),s:pad(d.getUTCSeconds())}};
@@ -127,12 +127,13 @@ $("lbX").onclick=()=>$("lb").hidden=true;
 
 async function api(path,o={}){
   o.headers=Object.assign({},o.headers||{},{Authorization:"Bearer "+TOKEN});
-  let r;try{r=await fetch(API+path,o);}catch(e){throw new Error("Không kết nối được máy chủ — kiểm tra mạng rồi thử lại");}
+  let r;try{r=await fetch(API+path,o);}catch(e){const x=new Error("Không kết nối được máy chủ — kiểm tra mạng rồi thử lại");x.mang=true;throw x;}
+  if([502,503,504].includes(r.status)){const x=new Error("Máy chủ đang khởi động / quá tải — thử lại sau ít phút");x.mang=true;throw x;}
   if(r.status===401){logout();throw new Error("Phiên đăng nhập hết hạn — đăng nhập lại");}
-  if(!r.ok){let m="";try{const j=await r.json();m=typeof j.detail==="string"?j.detail:"";}catch(e){}throw new Error(m||("Lỗi máy chủ ("+r.status+")"));}
+  if(!r.ok){let m="";try{const j=await r.json();m=typeof j.detail==="string"?j.detail:"";}catch(e){}const x=new Error(m||("Lỗi máy chủ ("+r.status+")"));x.status=r.status;throw x;}
   return r;
 }
-function logout(){TOKEN=null;S.tabChon=false;S.tab="viec";try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
+function logout(){try{localStorage.removeItem("cc_me")}catch(e){}TOKEN=null;S.tabChon=false;S.tab="viec";try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
 
 /* ---- đồng hồ theo máy chủ ---- */
 async function syncClock(){try{const t0=Date.now();const r=await fetch(API+"/cham-cong-anh/gio",{cache:"no-store"});const j=await r.json();const t1=Date.now();S.off=j.epoch_ms+(t1-t0)/2-t1;$("clkSrc").textContent="giờ máy chủ";}catch(e){$("clkSrc").textContent="chưa đồng bộ";}}
@@ -141,7 +142,9 @@ setInterval(()=>{const p=vnParts(nowSv());$("clk").textContent=`${p.H}:${p.M}:${
 syncClock();setInterval(syncClock,300000);
 
 /* ---- tải dữ liệu ---- */
-async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).json();S.err="";}catch(e){S.err=e.message;}
+async function loadMe(){try{S.me=await (await api("/cham-cong-anh/cua-toi")).json();S.err="";S.offline=false;try{localStorage.setItem("cc_me",JSON.stringify(S.me))}catch(x){}}
+  catch(e){let c=null;if(e.mang){try{c=JSON.parse(localStorage.getItem("cc_me")||"null")}catch(x){}}
+    if(c){if(!S.me)S.me=c;S.offline=true;S.err="";}else S.err=e.message;}
   if(!S.tabChon&&S.me){S.tabChon=true;let t="";try{t=localStorage.getItem("cc_tab")||""}catch(e){}
     /* CEO / quản lý mở thẳng tab «Quản lý» (anh Hiếu 01/12/2026); nhớ tab dùng lần cuối */
     if(S.me.quan_ly&&t!=="viec"){moTab("ql");return;}}
@@ -228,7 +231,7 @@ function viewHuongDan(chuaDangNhap){
     <li>Giờ vào / giờ ra mỗi ngày tự ghi sang bảng chấm công của công ty.</li>
     <li>Chấm công / tăng ca <b>không đăng ký tay</b> nữa (kể cả ở app SVWS chính) — chỉ <b>nghỉ phép</b> là tự đăng ký, ở tab <b>Nghỉ phép</b> của app này hoặc app chính.</li></ul>`)}
   ${muc("8. Gặp lỗi thì làm gì",`<ul>
-    <li><b>"Không kết nối được máy chủ"</b>: kiểm tra sóng / wifi rồi chụp lại. Ảnh chụp trong vòng 30 phút vẫn gửi được.</li>
+    <li><b>Mất sóng / "Không kết nối được máy chủ"</b>: không cần chụp lại — ảnh đã lưu trong máy (khung <b>⏳ ảnh chờ gửi</b>), có sóng app tự gửi, giờ tính theo <b>lúc chụp</b>. Phải có sóng lại trong <b>30 phút</b>; quá thì app báo, chụp lại ảnh mới. Đừng bấm Thoát khi còn ảnh chờ gửi.</li>
     <li><b>"Ảnh chụp cách đây … phút"</b>: ảnh cũ, bấm chụp lại ảnh mới.</li>
     <li><b>"Bạn đang làm … — chụp KẾT THÚC việc đó trước"</b>: kết thúc việc đang làm ở khung ĐANG LÀM.</li>
     <li><b>"Tài khoản chưa gắn hồ sơ nhân viên"</b>: báo quản lý gắn hồ sơ.</li>
@@ -303,21 +306,29 @@ function sesRow(r,adm){
       <button class="btn sm" data-act="dgLuu" data-id="${r.id}">${r.ql_sao?"Sửa đánh giá":"Lưu đánh giá"}</button></div>`:""}
     ${cb}${adm&&S.me.giao_viec?`<div style="margin-top:6px"><button class="btn gh sm" data-act="huy" data-id="${r.id}">Hủy phiên</button></div>`:""}</div></div>`;
 }
-function viewViec(){
-  const me=S.me;if(!me)return `<div class="panel r" style="margin-top:14px"><p class="note">Đang tải…</p></div>`;
-  const top="";
-  if(!me.nhan_vien)return top+`<div class="panel"><div class="err">Tài khoản ${h(me.email)} chưa gắn hồ sơ nhân viên — báo CEO / Admin gắn trước khi chấm công.</div></div>`;
-  const mo=me.dang_mo;
-  let s=top+`<div class="panel">`;
-  if(mo)s+=`<div class="open"><div class="note">ĐANG LÀM</div><h2 style="margin:2px 0 6px">${h(mo.ten_cong_viec)}</h2>
-    <div class="el" data-since="${isoMs(mo.bat_dau_luc)}">${live(nowSv()-isoMs(mo.bat_dau_luc))}</div>
-    <div class="note" style="margin-bottom:6px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}${mo.gio_du_kien_den?` · dự kiến xong ${h(mo.gio_du_kien_den)}`:""}</div>
-    ${mo.muc_tieu?`<div class="kh" style="background:#fff"><b>Mục tiêu hôm nay:</b> ${h(mo.muc_tieu)}</div>`:""}
+function oKetThuc(id){return `
     <label class="f" style="margin-top:10px">% hoàn thành mục tiêu trong ngày *
       <div class="row" style="align-items:center"><input type="range" min="0" max="100" step="5" id="ktPTr" value="${S.ktPT??""}" style="flex:3 1 160px" oninput="document.getElementById('ktPT').value=this.value">
       <input class="i" type="number" min="0" max="100" inputmode="numeric" id="ktPT" placeholder="%" value="${S.ktPT??""}" style="flex:1 1 70px;margin:0" oninput="document.getElementById('ktPTr').value=this.value"></div></label>
     <label class="f">Tự đánh giá (kết quả, khó khăn, việc còn lại)<textarea class="i" id="ktTDG" rows="2" maxlength="2000">${h(S.ktTDG||"")}</textarea></label>
-    <button class="btn cy big" data-act="cap" data-k="kt" data-id="${mo.id}">Chụp ảnh KẾT THÚC</button></div>`;
+    <button class="btn cy big" data-act="cap" data-k="kt" data-id="${id}">Chụp ảnh KẾT THÚC</button>`;}
+function viewViec(){
+  const me=S.me;if(!me)return `<div class="panel r" style="margin-top:14px"><p class="note">Đang tải…</p></div>`;
+  const top=viewCho();
+  if(!me.nhan_vien)return top+`<div class="panel"><div class="err">Tài khoản ${h(me.email)} chưa gắn hồ sơ nhân viên — báo CEO / Admin gắn trước khi chấm công.</div></div>`;
+  let mo=me.dang_mo;if(mo&&ktCho(mo.id))mo=null;                  // ảnh kết thúc đang chờ gửi → coi như đã xong
+  const pmo=mo?null:choMo(),ban=mo||pmo;                            // pmo: ảnh BẮT ĐẦU đang chờ gửi
+  let s=top+`<div class="panel">`;
+  if(pmo)s+=`<div class="open"><div class="note">ĐANG LÀM · ⏳ ảnh bắt đầu chờ gửi</div><h2 style="margin:2px 0 6px">${h(pmo.ten)}</h2>
+    <div class="el" data-since="${pmo.chup+S.off}">${live(nowSv()-(pmo.chup+S.off))}</div>
+    <div class="note" style="margin-bottom:6px">Chụp lúc ${gioMay(pmo.chup)} — tự gửi khi có sóng${pmo.kh?` · dự kiến xong ${h(pmo.kh.gio_den)}`:""}</div>
+    ${pmo.kh?`<div class="kh" style="background:#fff"><b>Mục tiêu hôm nay:</b> ${h(pmo.kh.muc_tieu)}</div>`:""}
+    ${oKetThuc(pmo.k)}</div>`;
+  if(mo)s+=`<div class="open"><div class="note">ĐANG LÀM</div><h2 style="margin:2px 0 6px">${h(mo.ten_cong_viec)}</h2>
+    <div class="el" data-since="${isoMs(mo.bat_dau_luc)}">${live(nowSv()-isoMs(mo.bat_dau_luc))}</div>
+    <div class="note" style="margin-bottom:6px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}${mo.gio_du_kien_den?` · dự kiến xong ${h(mo.gio_du_kien_den)}`:""}</div>
+    ${mo.muc_tieu?`<div class="kh" style="background:#fff"><b>Mục tiêu hôm nay:</b> ${h(mo.muc_tieu)}</div>`:""}
+    ${oKetThuc(mo.id)}</div>`;
   s+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="margin:0">Việc của tôi</h2>
     <button class="btn gh sm" data-act="moForm">${S.themViec?"Đóng":"+ Tự nhập việc"}</button></div>`;
   if(S.themViec)s+=`<form id="tnForm" class="task" style="border-color:var(--cyan)">
@@ -325,14 +336,14 @@ function viewViec(){
     <label class="f">Mã dự án<input class="i" name="ma_du_an" maxlength="40"></label>
     <div class="row"><label class="f">Từ ngày<input class="i" type="date" name="bat_dau" value="${homNay()}"></label><label class="f">Đến ngày (nếu biết)<input class="i" type="date" name="ket_thuc"></label></div>
     <div class="note" style="margin:6px 0">Bắt đầu làm ngay thì nhập thêm kế hoạch hôm nay:</div>${oKeHoach("tn")}
-    <div class="row" style="margin-top:12px"><button type="button" class="btn red" style="flex:1 1 200px" data-act="newcap"${mo?" disabled":""}>Lưu &amp; chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 120px">Chỉ lưu</button></div>
-    ${mo?`<div class="note" style="margin-top:4px">Đang làm việc khác — chụp KẾT THÚC trước khi bắt đầu việc mới</div>`:""}</form>`;
+    <div class="row" style="margin-top:12px"><button type="button" class="btn red" style="flex:1 1 200px" data-act="newcap"${ban?" disabled":""}>Lưu &amp; chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 120px">Chỉ lưu</button></div>
+    ${ban?`<div class="note" style="margin-top:4px">Đang làm việc khác — chụp KẾT THÚC trước khi bắt đầu việc mới</div>`:""}</form>`;
   if(!me.viec.length)s+=`<p class="note">Chưa có việc nào — bấm «+ Tự nhập việc» hoặc chờ quản lý giao.</p>`;
   for(const v of me.viec){
     const meta=[v.ma_du_an,v.bat_dau||v.ket_thuc?`${dShow(v.bat_dau)||"…"} – ${dShow(v.ket_thuc)||"…"}`:"",v.so_phien?`${v.so_phien} phiên · ${dur(v.tong_phut)}`:""].filter(Boolean).map(h).join(" · ");
-    const dangLam=mo&&mo.giao_viec_id===v.id;
+    const dangLam=(mo&&mo.giao_viec_id===v.id)||(pmo&&pmo.viec_id===v.id);
     s+=`<div class="task"><h3>${h(v.ten_cong_viec)}${v.tu_nhap?`<span class="tag">Tự nhập</span>`:""}</h3><div class="m">${meta||"&nbsp;"}${v.tu_nhap&&!v.so_phien?` · <button class="btn gh sm" style="min-height:28px;padding:2px 8px" data-act="xoaViec" data-id="${v.id}">Xóa</button>`:""}</div>
-      ${dangLam?`<div class="note">Đang làm việc này ↑</div>`:mo?`<button class="btn red big" disabled>Bắt đầu việc này</button><div class="note" style="margin-top:4px">Kết thúc việc đang làm trước</div>`
+      ${dangLam?`<div class="note">Đang làm việc này ↑</div>`:ban?`<button class="btn red big" disabled>Bắt đầu việc này</button><div class="note" style="margin-top:4px">Kết thúc việc đang làm trước</div>`
         :S.moKH===v.id?`<div class="kh" style="background:#fff;padding:0">${oKeHoach("kh"+v.id)}</div>
           <div class="row"><button class="btn red" style="flex:2 1 200px" data-act="cap" data-k="bd" data-id="${v.id}">Chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 90px" data-act="dongKH">Hủy</button></div>`
         :`<button class="btn red big" data-act="moKH" data-id="${v.id}">Bắt đầu việc này</button>`}</div>`;
@@ -458,29 +469,92 @@ async function thuNho(file){
     c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
     return await new Promise(ok=>c.toBlob(b=>ok(b||file),"image/jpeg",.85));}catch(e){return file;}
 }
+/* ---- ⏳ hàng chờ gửi khi mất sóng (01/12/2026) ----
+   Chụp xong: lấy GPS (vệ tinh, không cần sóng) + thu nhỏ ảnh → lưu vào máy (IndexedDB) → gửi ngay.
+   Mất sóng: giữ ảnh, tự gửi lại khi có sóng (sự kiện online / 20 giây / mở lại app); máy chủ tính giờ = lúc chụp
+   (lúc nhận − tuổi ảnh đo bằng đồng hồ điện thoại). Quá 30 phút chưa gửi được → bỏ ảnh, báo chụp lại. */
+const HAN_CHO=1800e3;
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open("cham-cong-sv",1);r.onupgradeneeded=()=>r.result.createObjectStore("cho_gui",{keyPath:"k"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function hc(mode,f){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction("cho_gui",mode);const q=f(t.objectStore("cho_gui"));let v;if(q)q.onsuccess=()=>v=q.result;
+  t.oncomplete=()=>{d.close();ok(v)};t.onerror=t.onabort=()=>{d.close();no(t.error)};});}
+const hcAll=()=>hc("readonly",s=>s.getAll()),hcPut=e=>hc("readwrite",s=>s.put(e)).catch(()=>{}),hcDel=k=>hc("readwrite",s=>s.delete(k)).catch(()=>{});
+const gioMay=ms=>{const p=vnParts(ms+S.off);return p.H+":"+p.M};
+const nhanLoai=e=>e.loai==="kt"?"Kết thúc":"Bắt đầu";
+function choMo(){const st=S.q.filter(e=>e.loai!=="kt");const x=st[st.length-1];return x&&!S.q.some(e=>e.ref===x.k)?x:null;}
+const ktCho=id=>S.q.some(e=>e.loai==="kt"&&e.cc_id===id);
+async function boCho(e,msg){const bo=S.q.filter(x=>x===e||x.ref===e.k);S.q=S.q.filter(x=>!bo.includes(x));for(const x of bo)await hcDel(x.k);S.qLoi.push(msg);}
+
 $("cam").addEventListener("change",async()=>{
   const f=$("cam").files[0];$("cam").value="";const p=S.pick;S.pick=null;if(!f||!p)return;
-  const tuoi=f.lastModified?Math.max(0,Math.round((Date.now()-f.lastModified)/1000)):"";
-  if(tuoi!==""&&tuoi>1800){toast("Ảnh chụp cách đây "+Math.round(tuoi/60)+" phút — chỉ nhận ảnh chụp trực tiếp trong vòng 30 phút. Chụp lại ảnh mới.");return;}
-  busy("Đang lấy vị trí và gửi ảnh…");
+  const chup=Math.min(Date.now(),f.lastModified||Date.now());
+  if(Date.now()-chup>HAN_CHO){toast("Ảnh chụp cách đây "+Math.round((Date.now()-chup)/60000)+" phút — chỉ nhận ảnh chụp trực tiếp trong vòng 30 phút. Chụp lại ảnh mới.");return;}
+  busy("Đang lấy vị trí GPS…");let c=null;
   try{
-    const [blob,c]=await Promise.all([thuNho(f),gps()]);
-    const fd=new FormData();fd.append("anh",blob,"anh.jpg");fd.append("tuoi_anh",tuoi);
-    if(c){fd.append("vi_do",c.latitude);fd.append("kinh_do",c.longitude);fd.append("sai_so",Math.round(c.accuracy||0));}
-    let r;
-    if(p.kh){fd.append("muc_tieu",p.kh.muc_tieu);fd.append("gio_tu",p.kh.gio_tu);fd.append("gio_den",p.kh.gio_den);}
-    if(p.k==="kt"){fd.append("phan_tram",p.pt);if(p.tdg)fd.append("tu_danh_gia",p.tdg);}
-    if(p.k==="new"){const v=await (await api("/cham-cong-anh/viec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p.body)})).json();
-      S.themViec=false;p.k="bd";p.id=v.id;}
-    if(p.k==="bd"){fd.append("giao_viec_id",p.id);r=await (await api("/cham-cong-anh/bat-dau",{method:"POST",body:fd})).json();
-      S.moKH=null;toast("Đã ghi BẮT ĐẦU lúc "+gio(r.bat_dau_luc)+" (giờ máy chủ)");}
-    else{r=await (await api("/cham-cong-anh/"+p.id+"/ket-thuc",{method:"POST",body:fd})).json();S.ktPT=null;S.ktTDG="";const tc=(r.tang_ca||[]).map(x=>x.gio+"h "+x.ten).join(", ");
-      toast("Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%"+(tc?" · tăng ca "+tc:""));
-      if((r.canh_bao_cong||[]).length)setTimeout(()=>toast("⚠ "+r.canh_bao_cong.join("; ")),4200);}
-    if(!c)setTimeout(()=>toast("Không lấy được GPS — bật định vị cho trình duyệt để lần sau có vị trí"),4200);
-    await loadMe();
-  }catch(e){toast(e.message);}finally{busy("");}
+    const [blob,g]=await Promise.all([thuNho(f),gps()]);c=g;const me=S.me||{};
+    const pmo=choMo(),mo=me.dang_mo;
+    const ten=p.k==="new"?p.body.ten_cong_viec:p.k==="bd"?((me.viec||[]).find(v=>v.id==p.id)||{}).ten_cong_viec
+      :(pmo&&pmo.k===p.id?pmo.ten:mo?mo.ten_cong_viec:"");
+    const e={k:"q"+chup+"-"+Math.random().toString(36).slice(2,7),email:me.email||"",loai:p.k,chup,blob,ten:ten||"",
+      gps:c?{la:c.latitude,lo:c.longitude,ss:Math.round(c.accuracy||0)}:null,kh:p.kh||null,pt:p.pt,tdg:p.tdg||""};
+    if(p.k==="new")e.body=p.body;else if(p.k==="bd")e.viec_id=Number(p.id);else if(String(p.id).startsWith("q"))e.ref=p.id;else e.cc_id=Number(p.id);
+    S.q.push(e);await hcPut(e);
+    if(p.k==="kt"){S.ktPT=null;S.ktTDG="";}else if(p.k==="bd")S.moKH=null;else S.themViec=false;
+  }catch(err){busy("");toast(err.message);return;}
+  busy("");render();await guiCho(true);
+  if(!c)setTimeout(()=>toast("Không lấy được GPS — bật định vị cho trình duyệt để lần sau có vị trí"),4200);
 });
+
+let dangGui=false;
+async function guiCho(chuDong){
+  if(dangGui||!S.q.length||!TOKEN||S.login)return;dangGui=true;let mang=false,gui=0,tb="";const loi0=S.qLoi.length,q0=S.q.length;
+  if(chuDong)busy("Đang gửi ảnh…");
+  try{
+    while(S.q.length){
+      const e=S.q[0];
+      if(S.me&&e.email&&S.me.email&&e.email!==S.me.email)break;              // ảnh của tài khoản khác → chờ người đó đăng nhập
+      if(Date.now()-e.chup>HAN_CHO){await boCho(e,`Ảnh ${nhanLoai(e).toLowerCase()} «${e.ten}» chụp lúc ${gioMay(e.chup)} quá 30 phút chưa gửi được (mất sóng) — chụp lại ảnh mới.`);continue;}
+      if(e.ref){await boCho(e,`Ảnh kết thúc «${e.ten}» không gửi được vì ảnh bắt đầu chưa ghi nhận — chụp lại.`);continue;}
+      try{
+        if(e.loai==="new"){const v=await (await api("/cham-cong-anh/viec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(e.body)})).json();
+          e.loai="bd";e.viec_id=v.id;delete e.body;await hcPut(e);}
+        const fd=new FormData();fd.append("anh",e.blob,"anh.jpg");fd.append("tuoi_anh",Math.max(0,Math.round((Date.now()-e.chup)/1000)));
+        if(e.gps){fd.append("vi_do",e.gps.la);fd.append("kinh_do",e.gps.lo);fd.append("sai_so",e.gps.ss);}
+        let r,ccId=null;
+        if(e.loai==="bd"){fd.append("giao_viec_id",e.viec_id);if(e.kh){fd.append("muc_tieu",e.kh.muc_tieu);fd.append("gio_tu",e.kh.gio_tu);fd.append("gio_den",e.kh.gio_den);}
+          try{r=await (await api("/cham-cong-anh/bat-dau",{method:"POST",body:fd})).json();ccId=r.id;
+            tb="Đã ghi BẮT ĐẦU lúc "+gio(r.bat_dau_luc)+(Date.now()-e.chup>60e3?" (giờ lúc chụp)":" (giờ máy chủ)");}
+          catch(err){if(err.status!==409)throw err;                              // gửi lần trước đã tới máy chủ nhưng mất phản hồi?
+            await loadMe();const mo=S.me&&S.me.dang_mo;if(!mo||mo.giao_viec_id!==e.viec_id)throw err;ccId=mo.id;tb="Đã ghi BẮT ĐẦU lúc "+gio(mo.bat_dau_luc);}
+          for(const x of S.q)if(x.ref===e.k){x.cc_id=ccId;delete x.ref;await hcPut(x);}}
+        else{fd.append("phan_tram",e.pt);if(e.tdg)fd.append("tu_danh_gia",e.tdg);
+          try{r=await (await api("/cham-cong-anh/"+e.cc_id+"/ket-thuc",{method:"POST",body:fd})).json();
+            const tc=(r.tang_ca||[]).map(x=>x.gio+"h "+x.ten).join(", ");
+            tb="Đã ghi KẾT THÚC lúc "+gio(r.ket_thuc_luc)+" · "+dur(r.so_phut)+" · "+r.phan_tram+"%"+(tc?" · tăng ca "+tc:"");
+            if((r.canh_bao_cong||[]).length)S.qLoi.push("⚠ "+r.canh_bao_cong.join("; "));}
+          catch(err){if(err.status!==409||!/đã kết thúc/.test(err.message))throw err;tb="Phiên đã ghi KẾT THÚC trước đó";}}
+        S.q.shift();await hcDel(e.k);gui++;
+      }catch(err){if(err.mang){mang=true;break;}await boCho(e,`${nhanLoai(e)} «${e.ten}»: ${err.message}`);}
+    }
+  }finally{dangGui=false;busy("");}
+  if(gui){await loadMe();if(tb)toast(tb);}else if(chuDong||S.qLoi.length!==loi0||S.q.length!==q0)render();   // tự gửi nền không đổi gì → không vẽ lại (giữ chữ đang gõ)
+  if(mang&&chuDong)toast("📶 Mất sóng — ảnh đã lưu trong máy, app tự gửi khi có sóng (trong 30 phút). Giờ tính theo lúc chụp.");
+}
+addEventListener("online",()=>guiCho(false));
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)guiCho(false);});
+setInterval(()=>{if(S.q.length)guiCho(false);},20000);
+hcAll().then(a=>{S.q=(a||[]).sort((x,y)=>x.chup-y.chup);if(S.q.length){render();guiCho(false);}}).catch(()=>{});
+
+function viewCho(){
+  if(!S.q.length&&!S.qLoi.length&&!S.offline)return "";
+  let s=`<div class="panel" style="border:2px solid var(--warn)">`;
+  if(S.offline)s+=`<p class="note" style="margin:0 0 6px">📶 <b>Mất sóng</b> — đang xem dữ liệu lần trước. Vẫn chụp ảnh chấm công bình thường, app tự gửi khi có sóng.</p>`;
+  if(S.q.length)s+=`<h2 style="margin:0 0 4px">⏳ ${S.q.length} ảnh chờ gửi</h2>
+    <p class="note" style="margin-top:0">Ảnh đã lưu trong máy, giờ chấm công tính theo <b>lúc chụp</b>. App tự gửi khi có sóng — phải gửi được trong <b>30 phút</b> sau khi chụp.</p>
+    ${S.q.map(e=>`<div class="sum"><span>${nhanLoai(e)} «${h(e.ten)}» · chụp <b class="tm">${gioMay(e.chup)}</b></span><span class="note">còn ${Math.max(0,Math.ceil((HAN_CHO-(Date.now()-e.chup))/60000))} phút</span></div>`).join("")}
+    <button class="btn big" data-act="guiCho" style="margin-top:8px">Gửi ngay</button>`;
+  if(S.qLoi.length)s+=S.qLoi.map(m=>`<div class="err" style="margin-top:8px">${h(m)}</div>`).join("")+`<button class="btn gh sm" data-act="qLoiX" style="margin-top:6px">Đã hiểu</button>`;
+  return s+`</div>`;
+}
 
 /* ---- sự kiện ---- */
 document.addEventListener("click",async e=>{
@@ -489,7 +563,9 @@ document.addEventListener("click",async e=>{
   if(t.dataset.tab){moTab(t.dataset.tab);return;}
   const a=t.dataset.act;
   if(a==="caiApp"){e.preventDefault();if(CAI){const p=CAI;CAI=null;p.prompt();try{await p.userChoice}catch(x){}render();}else{moTab("hd");}return;}
-  if(a==="out")logout();
+  if(a==="out"){e.preventDefault();if(S.q.length){toast("Còn "+S.q.length+" ảnh chờ gửi — đợi có sóng gửi xong rồi mới Thoát");return;}logout();}
+  else if(a==="guiCho")guiCho(true);
+  else if(a==="qLoiX"){S.qLoi=[];render();}
   else if(a==="cap"){const k=t.dataset.k,id=t.dataset.id;let kh=null,pt=null,tdg="";
     if(k==="bd"){kh=docKeHoach("kh"+id);if(!kh)return;}
     else{const v=($("ktPT")?.value||"").trim();pt=Number(v);if(v===""||!(pt>=0&&pt<=100)){toast("Nhập % hoàn thành mục tiêu trong ngày (0–100)");$("ktPT")?.focus();return;}
