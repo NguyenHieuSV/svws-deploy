@@ -248,6 +248,7 @@ function viewHuongDan(chuaDangNhap){
     <li><b>Hủy phiên</b> (CEO / Admin): xóa lần chấm công nhầm để nhân viên chụp lại; ảnh trên Drive vào Thùng rác.</li>
     <li><b>☁ Google Drive:</b> xem số ảnh chờ chép; bấm "Đẩy ảnh còn thiếu lên Drive" nếu có lỗi.</li>
     <li><b>Tăng ca:</b> app tự ghi vào <b>Working time &amp; Overtime</b> (app chính) ở trạng thái <b>chờ duyệt</b>, ghi chú "[Chấm công ảnh]". Duyệt ở đó như đăng ký tăng ca thường; duyệt xong tự vào bảng lương. Ngày đã có tăng ca nhập tay thì app không ghi đè.</li>
+    <li><b>👷 Nhân viên làm theo ca</b> (CEO / Admin bật / tắt trong tab Quản lý): thứ 2 – thứ 7 không theo khung 8:00–17:00 mà theo số giờ trong ngày — đủ 8 giờ là đủ công, vượt 8 giờ phần vượt là tăng ca; Chủ nhật, ngày lễ tính tăng ca như mọi người (cả ca).</li>
     <li><b>📅 Ngày lễ</b> (CEO / Admin): thêm / xóa trong tab Quản lý — nhớ thêm lịch nghỉ Tết âm lịch mỗi năm. Thêm / xóa xong app tự tính lại tăng ca ngày đó.</li></ul>`):""}
   ${chuaDangNhap?`<button class="btn big" data-act="toLogin" style="margin-top:6px">Về trang đăng nhập</button>`:""}
   </div></div>`;
@@ -364,11 +365,21 @@ function viewDuyet(){
 function viewNgayLe(){
   const d=S.le;if(!d)return "";const ceo=S.me.giao_viec;
   return `<div class="panel r"><details><summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">📅 Ngày lễ ${d.nam} (${d.ngay_le.length})</summary>
-    <p class="note">Làm việc ngày lễ → tăng ca ngày lễ; Chủ nhật → tăng ca cuối tuần; thứ 2–7 ngoài 8:00–17:00 → tăng ca thường. Tăng ca tự ghi sang Working time ở trạng thái chờ duyệt.</p>
+    <p class="note">Làm việc ngày lễ → tăng ca ngày lễ; Chủ nhật → tăng ca cuối tuần; thứ 2–7 ngoài 8:00–17:00 → tăng ca thường (người 👷 làm theo ca: thứ 2–7 chỉ tính phần vượt 8h/ngày). Tăng ca tự ghi sang Working time ở trạng thái chờ duyệt.</p>
     <div class="row" style="margin-bottom:8px"><button class="btn gh sm" data-act="leNam" data-n="${d.nam-1}">‹ ${d.nam-1}</button><button class="btn gh sm" data-act="leNam" data-n="${d.nam+1}">${d.nam+1} ›</button></div>
     ${d.ngay_le.length?d.ngay_le.map(x=>`<div class="sum"><span><b class="tm">${dShow(x.ngay)}</b> ${h(x.ten)}</span>${ceo?`<button class="btn gh sm" data-act="leXoa" data-d="${h(x.ngay)}">Xóa</button>`:""}</div>`).join(""):`<p class="note">Chưa có ngày lễ nào của năm ${d.nam}${ceo?" — thêm bên dưới":""}.</p>`}
     ${ceo?`<div class="row" style="margin-top:8px"><label class="f">Ngày<input class="i" type="date" id="leNgay"></label><label class="f">Tên ngày lễ<input class="i" id="leTen" maxlength="120" placeholder="vd: Tết Nguyên đán (Mùng 1)"></label></div>
       <button class="btn" style="margin-top:8px" data-act="leThem">Thêm ngày lễ</button>`:""}</details></div>`;
+}
+// 👷 Nhân viên làm theo ca (anh Hiếu 02/12/2026): thứ 2–7 tăng ca = phần vượt 8h/ngày; Chủ nhật / lễ như mọi người.
+function viewTheoCa(){
+  if(!S.nv.length)return "";const ceo=S.me.giao_viec,ca=S.nv.filter(n=>n.lam_theo_ca);
+  return `<div class="panel r"><details${S.moTheoCa?" open":""} id="dtTheoCa"><summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">👷 Nhân viên làm theo ca (${ca.length})</summary>
+    <p class="note">Người làm theo ca <b>không tính theo khung 8:00–17:00</b> mà theo <b>số giờ trong ngày</b>: cộng các lần làm bắt đầu trong ngày (ca đêm qua 0h vẫn tính cho ngày vào ca) — đủ <b>8 giờ</b> là đủ công, <b>vượt 8 giờ</b> phần vượt là tăng ca (thứ 2 – thứ 7). <b>Chủ nhật và ngày lễ</b> vẫn tính tăng ca như mọi người: cả ca là tăng ca Chủ nhật / ngày lễ.</p>
+    ${ceo?S.nv.map(n=>`<label class="sum" style="cursor:pointer"><span>${h(n.ho_ten)}${n.chuc_danh?` <span class="note">· ${h(n.chuc_danh)}</span>`:""}</span>
+      <input type="checkbox" data-theo-ca="${n.id}"${n.lam_theo_ca?" checked":""} style="width:24px;height:24px"></label>`).join("")
+      +`<p class="note">Bật / tắt xong app tự tính lại tăng ca từ đầu tháng trước tới nay (dòng đã duyệt mà đổi giờ sẽ về chờ duyệt lại).</p>`
+     :(ca.length?ca.map(n=>`<div class="sum"><span>${h(n.ho_ten)}</span><span class="note">theo ca</span></div>`).join(""):`<p class="note">Chưa có ai.</p>`)}</details></div>`;
 }
 async function loadLe(nam){try{S.le=await (await api("/cham-cong-anh/ngay-le"+(nam?"?nam="+nam:""))).json();}catch(e){S.le=null;}render();}
 function viewDrive(){
@@ -433,12 +444,12 @@ function viewQl(){
     <button class="btn gh" data-act="xls">Xuất Excel</button></div>`;
   if(!ds)s+=`<p class="note">Đang tải…</p>`;
   else{
-    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.gio_tang_ca?` · tăng ca ${t.gio_tang_ca}h`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
+    s+=ds.tong.length?ds.tong.map(t=>`<div class="sum"><span>${h(t.ho_ten)} — ${t.so_phien} phiên${t.dang_mo?` (${t.dang_mo} đang làm)`:""}${t.canh_bao?` · <span style="color:var(--warn)">${t.canh_bao} cảnh báo</span>`:""}${t.gio_tang_ca?` · tăng ca ${t.gio_tang_ca}h`:""}${t.lam_theo_ca?` · <span class="note">👷 theo ca</span>`:""}${t.phan_tram_tb!=null?` · TB ${t.phan_tram_tb}%`:""}${t.sao_tb?` · <span class="sao">★ ${t.sao_tb}</span>`:""}${t.cho_danh_gia?` · <span style="color:var(--red)">${t.cho_danh_gia} chờ đánh giá</span>`:""}</span><b class="tm">${dur(t.tong_phut)}</b></div>`).join(""):`<p class="note">Chưa có phiên chấm công nào trong khoảng ngày này.</p>`;
     s+=ds.phien.map(r=>sesRow(r,true)).join("");
     if(ds.so_phien>ds.phien.length)s+=`<p class="note">Hiện ${ds.phien.length}/${ds.so_phien} phiên — xuất Excel để xem đủ.</p>`;
   }
   s+=`</div>`;
-  s+=viewDrive()+viewNgayLe();
+  s+=viewDrive()+viewNgayLe()+viewTheoCa();
   if(me.giao_viec){
     const nv=S.nv.filter(n=>n.co_tai_khoan&&n.email);
     s+=`<div class="panel r"><h2>Giao việc</h2><form id="gvForm">
@@ -615,6 +626,11 @@ document.addEventListener("click",async e=>{
 document.addEventListener("change",e=>{if(e.target.id==="npTu"||e.target.id==="npDen"){
   const tu=$("npTu").value,den=$("npDen");if(den.value<tu)den.value=tu;const n=demNgayPhep(tu,den.value);
   $("npDem").textContent=n<0?"⚠ Đến ngày phải sau Từ ngày":n===0?"⚠ Khoảng chọn chỉ có Chủ nhật — không cần xin phép":`→ ${n} ngày phép`;}});
+document.addEventListener("change",async e=>{const id=e.target.dataset&&e.target.dataset.theoCa;if(!id)return;
+  const bat=e.target.checked,n=S.nv.find(x=>String(x.id)===id);e.target.disabled=true;S.moTheoCa=true;
+  try{const r=await (await api("/cham-cong-anh/nhan-vien/"+id+"/lam-theo-ca",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({lam_theo_ca:bat})})).json();
+    if(n)n.lam_theo_ca=r.lam_theo_ca;toast((bat?"👷 Đã bật làm theo ca: ":"Đã tắt làm theo ca: ")+r.ho_ten+(r.tinh_lai_ngay?" — tính lại tăng ca "+r.tinh_lai_ngay+" ngày":""));loadDs();loadCd();}
+  catch(err){e.target.checked=!bat;toast(err.message);}finally{e.target.disabled=false;render();}});
 document.addEventListener("input",e=>{const id=e.target.id;     /* giữ % + tự đánh giá khi trang vẽ lại */
   if(id==="ktPT"||id==="ktPTr")S.ktPT=e.target.value;else if(id==="ktTDG")S.ktTDG=e.target.value;});
 document.addEventListener("change",e=>{const id=e.target.id;

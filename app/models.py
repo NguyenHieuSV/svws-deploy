@@ -85,6 +85,7 @@ class NhanVien(Base):
     cam_ket_08: Mapped[bool] = mapped_column(Boolean, default=False)               # mig 81: cam kết 08/CK-TNCN
     phu_thuoc_chi_tiet: Mapped[str | None] = mapped_column(Text, nullable=True)    # mig 81: DS người phụ thuộc
     ngay_bat_dau_thu_viec: Mapped[date | None] = mapped_column(Date, nullable=True)   # mig 151
+    lam_theo_ca: Mapped[bool] = mapped_column(Boolean, default=False)              # mig 176: tăng ca = phần vượt 8h/ngày
 
 
 # ---------- Module Kho ----------
