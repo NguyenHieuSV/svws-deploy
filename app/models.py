@@ -733,6 +733,7 @@ class ChamCongAnh(Base):
     ql_danh_gia_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    nhac_ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # mig 178: đã nhắc chưa có ảnh kết thúc
 
 
 class NgayLe(Base):

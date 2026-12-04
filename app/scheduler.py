@@ -209,6 +209,17 @@ def _vong_lap():
                         print(f"[SCHEDULER] 📋 Báo cáo tuần CEO: {kq8}")
                 finally:
                     db.close()
+            # ⏰ Chấm công ảnh: phiên quá giờ dự kiến xong 30' chưa có ảnh kết thúc → nhắn riêng NV (anh Hiếu 04/12/2026)
+            db = SessionLocal()
+            try:
+                from .nhac_cham_cong_anh import nhac_chua_ket_thuc
+                kq_kt = nhac_chua_ket_thuc(db, gio_hien_tai())
+                if kq_kt.get("da_gui") or kq_kt.get("loi"):
+                    print(f"[SCHEDULER] ⏰ Nhắc chưa có ảnh kết thúc: {kq_kt}")
+            except Exception as e:                 # noqa: BLE001 — không chặn các việc nền khác
+                print(f"[SCHEDULER] ⏰ Nhắc ảnh kết thúc lỗi: {type(e).__name__}: {e}")
+            finally:
+                db.close()
             # 💾 SAO LƯU CSDL hàng ngày lên kho tệp (anh Hiếu 31/10/2026): từ sao_luu_gio (VN) mỗi ngày MỘT bản thành công;
             #    mốc nằm trong bảng sao_luu_log nên khởi động lại không chạy trùng; dọn bản cũ theo sao_luu_giu_ngay / giu_thang.
             db = SessionLocal()
