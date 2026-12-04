@@ -170,8 +170,8 @@ def _ke_hoach(muc_tieu, gio_tu, gio_den) -> tuple[str, str, str]:
     if len(mt) < 3:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập mục tiêu hoàn thành công việc hôm nay")
     tu, den = _gio(gio_tu, "giờ dự kiến bắt đầu"), _gio(gio_den, "giờ dự kiến kết thúc")
-    if den <= tu:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Giờ dự kiến kết thúc phải sau giờ bắt đầu")
+    if den == tu:                                          # đến < từ = ca qua đêm (vd 22:00 → 06:00 hôm sau)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Giờ dự kiến kết thúc phải khác giờ bắt đầu")
     return mt, tu, den
 
 
@@ -204,14 +204,28 @@ def _phut(r: ChamCongAnh):
     return round((r.ket_thuc_luc - r.bat_dau_luc).total_seconds() / 60) if r.ket_thuc_luc else None
 
 
+def _tc_cua(r, tcm):
+    """tcm: {id phiên NV làm theo ca: kết quả tang_ca_theo_ca} → trả map dùng cho cong.ot_phien (None = NV thường)."""
+    return tcm if tcm is not None and r.id in tcm else None
+
+
 def _tang_ca(r: ChamCongAnh, le, tcm: dict | None = None) -> list[dict]:
-    t = tcm[r.id] if tcm and r.id in tcm else cong.phut_tang_ca_phien(r, le or ())
+    """Giờ tăng ca ĐƯỢC TÍNH của phiên (chỉ phần trong khung giờ đã đăng ký), làm tròn khối 15 phút."""
+    t = cong.phut_tang_ca_phien(r, le or (), _tc_cua(r, tcm))
     return [{"loai": k, "ten": cong.TEN_OT[k], "gio": cong._gio_tron(v)} for k, v in t.items() if cong._gio_tron(v) > 0]
 
 
-def _tc_map(db: Session, rows) -> dict[int, dict[str, float]]:
-    """Phiên của NV LÀM THEO CA → {id phiên: {loại: phút}} — thứ 2–7 phần vượt 8h (OT_THUONG, tính cùng các phiên khác
-    bắt đầu cùng ngày); vào ca Chủ nhật / lễ → cả phiên OT_CUOI_TUAN / OT_LE.
+def _khong_dk(r: ChamCongAnh, le, tcm: dict | None = None) -> int:
+    """Phút tăng ca thực tế NGOÀI khung giờ dự kiến đã khai (dưới 15 phút bỏ qua)."""
+    if not r.ket_thuc_luc:
+        return 0
+    ph = cong.phut_khong_dk_phien(r, le or (), _tc_cua(r, tcm))
+    return int(round(ph)) if ph >= cong.KHOI_PHUT else 0
+
+
+def _tc_map(db: Session, rows) -> dict[int, tuple | None]:
+    """Phiên của NV LÀM THEO CA → {id phiên: (phút, đầu, cuối, loại) | None} — thứ 2–7 phần vượt 8h (OT_THUONG, tính
+    cùng các phiên khác bắt đầu cùng ngày); vào ca Chủ nhật / lễ → cả phiên OT_CUOI_TUAN / OT_LE.
     Phiên của NV thường không có trong map → _tang_ca dùng quy tắc 8:00–17:00 / CN / lễ."""
     rows = [r for r in rows if r is not None]
     nv_ids = {r.nhan_vien_id for r in rows}
@@ -228,7 +242,7 @@ def _tc_map(db: Session, rows) -> dict[int, dict[str, float]]:
                                               ChamCongAnh.bat_dau_luc < datetime.combine(d2 + timedelta(days=1), time.min))
                  .all())
     tc = cong.tang_ca_theo_ca(cung_ngay, cong.ngay_le_trong(db, d1, d2))
-    return {r.id: ({tc[r.id][3]: tc[r.id][0]} if r.id in tc else {}) for r in rows}
+    return {r.id: tc.get(r.id) for r in rows}
 
 
 def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None, tcm=None) -> dict:
@@ -244,7 +258,10 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None, tcm=Non
             "muc_tieu": r.muc_tieu, "gio_du_kien_tu": r.gio_du_kien_tu, "gio_du_kien_den": r.gio_du_kien_den,
             "phan_tram": r.phan_tram, "tu_danh_gia": r.tu_danh_gia, "ql_sao": r.ql_sao, "ql_nhan_xet": r.ql_nhan_xet,
             "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None,
-            "tang_ca": _tang_ca(r, le, tcm)}
+            "tang_ca": _tang_ca(r, le, tcm),
+            # ⚠ làm ngoài giờ dự kiến đã khai (không tính tăng ca) → cần báo cáo / giải trình
+            "ot_khong_dk_phut": _khong_dk(r, le, tcm), "giai_trinh": r.giai_trinh,
+            "giai_trinh_luc": r.giai_trinh_luc.isoformat(timespec="minutes") if r.giai_trinh_luc else None}
 
 
 @router.get("/gio")
@@ -433,7 +450,39 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
               _tc_map(db, [r]))
     out["canh_bao_cong"] = bo_qua
     out["chat_tang_ca"] = chat
+    # ⚠ làm ngoài giờ dự kiến đã khai → không tính tăng ca + nhắn RIÊNG NV yêu cầu báo cáo / giải trình (mỗi phiên nhắn 1 lần)
+    if out["ot_khong_dk_phut"] and not r.nhac_giai_trinh_luc:
+        r.nhac_giai_trinh_luc = gio_hien_tai().replace(microsecond=0)
+        db.commit()
+        noi_dung = cong.tin_giai_trinh(nv.ho_ten, r, out["ot_khong_dk_phut"])
+        if bg is not None:
+            bg.add_task(_nhac_giai_trinh, nd.email, noi_dung)
+            out["chat_giai_trinh"] = {"hen_gui": True}
+        else:
+            out["chat_giai_trinh"] = _nhac_giai_trinh(nd.email, noi_dung)
     return out
+
+
+class GiaiTrinhVao(BaseModel):
+    noi_dung: str
+
+
+@router.post("/{cc_id}/giai-trinh")
+def giai_trinh(cc_id: int, data: GiaiTrinhVao, db: Session = Depends(get_db),
+               nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """NV báo cáo / giải trình phần tăng ca ngoài giờ dự kiến đã khai. Giải trình để lưu hồ sơ — không đổi cách tính."""
+    r = db.get(ChamCongAnh, cc_id)
+    nv = _nv_cua(db, nd)
+    if r is None or nv is None or r.nhan_vien_id != nv.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy phiên chấm công của bạn")
+    nd_gt = (data.noi_dung or "").strip()[:2000]
+    if len(nd_gt) < 5:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập nội dung báo cáo / giải trình (lý do làm thêm giờ)")
+    cu = r.giai_trinh
+    r.giai_trinh, r.giai_trinh_luc = nd_gt, gio_hien_tai().replace(microsecond=0)
+    ghi_audit(db, nd.id, "SUA", "cham_cong_anh", r.id, cu={"giai_trinh": cu}, moi={"giai_trinh": nd_gt})
+    db.commit()
+    return _ra(r, nv.ho_ten, nv.ma, False, _le_cua(db, [r]), _tc_map(db, [r]))
 
 
 class DanhGiaVao(BaseModel):
@@ -527,9 +576,15 @@ def danh_sach(tu: str | None = None, den: str | None = None, nhan_vien_id: int |
         t["phan_tram_tb"] = round(sum(pt) / len(pt)) if pt else None
         t["sao_tb"] = round(sum(sao) / len(sao), 1) if sao else None
         t["cho_danh_gia"] = 0
+    for t in tong.values():
+        t["ot_khong_dk_phien"] = 0; t["chua_giai_trinh"] = 0
     for r, nv in rows:
         if r.ket_thuc_luc and not r.ql_sao:
             tong[nv.id]["cho_danh_gia"] += 1
+        if _khong_dk(r, le, tcm):                              # ⚠ làm ngoài giờ đã khai (không tính tăng ca)
+            tong[nv.id]["ot_khong_dk_phien"] += 1
+            if not r.giai_trinh:
+                tong[nv.id]["chua_giai_trinh"] += 1
     return {"tu": str(d1), "den": str(d2),
             "phien": [_ra(r, nv.ho_ten, nv.ma, tu.get(r.giao_viec_id) is not None and tu.get(r.giao_viec_id) == nv.nguoi_dung_id,
                           le, tcm) for r, nv in rows[:500]],
@@ -553,7 +608,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
     tieu_de = ["Ngày", "Mã NV", "Họ tên", "Công việc", "Nguồn việc", "Mã dự án", "Bắt đầu", "Kết thúc", "Thời lượng (phút)",
                "Thời lượng (giờ)", "GPS bắt đầu", "GPS kết thúc", "Cảnh báo", "Ghi chú", "Ảnh BĐ (Drive)", "Ảnh KT (Drive)",
                "Mục tiêu trong ngày", "Giờ dự kiến", "% hoàn thành", "Tự đánh giá", "Quản lý (sao)", "Nhận xét quản lý",
-               "Tăng ca (giờ)", "Loại tăng ca"]
+               "Tăng ca (giờ)", "Loại tăng ca", "Ngoài giờ đăng ký (phút, không tính OT)", "Giải trình"]
     ws.append(tieu_de)
     for c in ws[2]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="12304F")
@@ -570,7 +625,8 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
                    r.phan_tram, r.tu_danh_gia or "", r.ql_sao, r.ql_nhan_xet or "",
                    sum(x["gio"] for x in _tang_ca(r, le, tcm)) or None,
                    ", ".join(f'{x["gio"]:g}h {x["ten"]}' + (" (theo ca, vượt 8h)" if r.id in tcm and x["loai"] == "OT_THUONG" else "")
-                             for x in _tang_ca(r, le, tcm))])
+                             for x in _tang_ca(r, le, tcm)),
+                   _khong_dk(r, le, tcm) or None, r.giai_trinh or ""])
         for cot, fid in ((15, r.drive_bd_id), (16, r.drive_kt_id)):
             if fid:
                 ws.cell(ws.max_row, cot).hyperlink = drive_gateway.link_tep(fid)
@@ -578,7 +634,7 @@ def xuat_excel(tu: str | None = None, den: str | None = None, nhan_vien_id: int 
         ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
         ws.cell(ws.max_row, 9).number_format = "#,##0"
         ws.cell(ws.max_row, 10).number_format = "#,##0.00"
-    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14, 40, 13, 12, 40, 12, 40, 12, 22), start=1):
+    for i, w in enumerate((12, 10, 24, 40, 11, 14, 11, 16, 12, 12, 22, 22, 40, 30, 14, 14, 40, 13, 12, 40, 12, 40, 12, 22, 16, 40), start=1):
         ws.column_dimensions[ws.cell(2, i).column_letter].width = w
     for row in ws.iter_rows(min_row=3):
         for c in row:
@@ -739,6 +795,18 @@ def _noi_app_chinh(db: Session, nv_id: int, cac_ngay, gop: bool = True, ket_qua:
         sp.rollback()
         print(f"[CHAM_CONG_ANH] Nối app chính lỗi: {type(e).__name__}: {e}")
         return []
+
+
+def _nhac_giai_trinh(email: str | None, noi_dung: str) -> dict | None:
+    """Nhắn RIÊNG NV yêu cầu báo cáo / giải trình tăng ca không đăng ký — nuốt lỗi, không ảnh hưởng chấm công."""
+    try:
+        from ..chat_gateway import dang_bat, lay_chat_provider
+        if not dang_bat() or not email:
+            return None
+        return lay_chat_provider().gui_ca_nhan(email, noi_dung)
+    except Exception as e:                                    # noqa: BLE001
+        print(f"[CHAM_CONG_ANH] Không gửi được tin yêu cầu giải trình: {type(e).__name__}: {e}")
+        return {"loi": "gui_chat_hong"}
 
 
 def _bao_nhom_tang_ca(ho_ten: str, moi: list, ten_viec=None, phan_tram=None, muc_tieu=None) -> dict | None:
