@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     # Máy chủ Render chạy giờ UTC nhưng người dùng nhập giờ Việt Nam, và cột
     # thoi_diem/han_hoan_thanh lưu giờ địa phương -> phải quy đổi khi so sánh.
     tz_offset_gio: int = 7               # UTC+7
+    # 🎙 Ghi âm cuộc họp → biên bản (mig 177, app/stt_gateway.py + app/bien_ban_hop_service.py) — anh Hiếu 04/12/2026
+    stt_provider: str = "OPENAI"         # OPENAI | DEMO (DEMO: không gọi mạng, trả lời giả để thử)
+    openai_api_key: str = ""             # khóa OpenAI cho chuyển giọng nói thành chữ; trống → đoạn ghi báo «chưa cấu hình»
+    stt_model: str = "gpt-transcribe"    # gpt-transcribe (khuyến nghị) | gpt-4o-transcribe | gpt-4o-mini-transcribe | whisper-1
+    hop_doan_giay: int = 300             # điện thoại cắt mỗi đoạn ghi ~5 phút (tệp nhập sẵn được ffmpeg cắt theo mốc này)
+    drive_bien_ban_folder_id: str = ""   # ☁ thư mục gốc «Biên bản họp» trong Shared Drive; trống = tắt nút Lưu Drive
     # 🔗 Tích hợp đọc dữ liệu (ProjectFlow AI gọi sang đọc vật tư–thiết bị theo mã dự án) — anh Hiếu 01/11/2026
     tich_hop_api_key: str = ""           # khóa chung; để trống = TẮT endpoint tích hợp (/tich-hop/*)
 
