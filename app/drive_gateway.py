@@ -127,6 +127,22 @@ def tai_len(data: bytes, ten_file: str, cha_id: str, mime: str = "image/jpeg", m
                 f"multipart/related; boundary={ranh_gioi}")["id"]
 
 
+def tai_len_google_doc(html: str, ten: str, cha_id: str, mo_ta: str = "") -> str:
+    """🎙 mig 177: tải một trang HTML lên và để Drive CHUYỂN thành Google Docs (biên bản họp). Trả về file id."""
+    ranh_gioi = "svws" + uuid.uuid4().hex
+    meta = json.dumps({"name": _ten_an_toan(ten, 200), "parents": [cha_id], "description": mo_ta[:2000],
+                       "mimeType": "application/vnd.google-apps.document"})
+    body = (f"--{ranh_gioi}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
+            f"--{ranh_gioi}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n").encode() + html.encode("utf-8") \
+        + f"\r\n--{ranh_gioi}--\r\n".encode()
+    return _goi(_UPLOAD + "?uploadType=multipart&supportsAllDrives=true&fields=id", body, "POST",
+                f"multipart/related; boundary={ranh_gioi}")["id"]
+
+
+def link_google_doc(file_id: str | None) -> str | None:
+    return f"https://docs.google.com/document/d/{file_id}/edit" if file_id else None
+
+
 def bo_vao_thung_rac(file_id: str):
     """Chuyển tệp vào Thùng rác của Shared Drive (khôi phục được 30 ngày) — dùng khi CEO hủy phiên."""
     _goi(f"{_API}/{urllib.parse.quote(file_id)}?supportsAllDrives=true&fields=id",

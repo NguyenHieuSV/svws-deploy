@@ -2116,3 +2116,68 @@ def _dtb_danh_dau_cap_nhat(session, _ctx, _instances):
                 d.cap_nhat_luc = luc
     except Exception as e:                                                   # noqa: BLE001
         print(f"[DTB_CAP_NHAT] {type(e).__name__}: {e}")
+
+
+# ---------- 🎙 mig 177: ghi âm cuộc họp → biên bản + phân tích + kế hoạch (anh Hiếu 04/12/2026) ----------
+class HopCuocHop(Base):
+    """Một cuộc họp dự án (app/routers/bien_ban_hop.py, trang /hop). Mã <mã dự án>-MOM-nnn."""
+    __tablename__ = "hop_cuoc_hop"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ma: Mapped[str] = mapped_column(String(80), unique=True)
+    du_an_id: Mapped[int | None] = mapped_column(ForeignKey("du_an.id", ondelete="SET NULL"), nullable=True)
+    ma_du_an: Mapped[str] = mapped_column(String(40))
+    ten_du_an: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    so_thu_tu: Mapped[int] = mapped_column(Integer)
+    tieu_de: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    ngay: Mapped[date | None] = mapped_column(Date, nullable=True)
+    gio: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    dia_diem: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    chu_tri: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    tp_khach_hang: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tp_svws: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ten_khach_hang: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    trang_thai: Mapped[str] = mapped_column(String(20), default="DANG_GHI")
+    noi_dung_sua: Mapped[str | None] = mapped_column(Text, nullable=True)
+    phan_tich: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    loi_phan_tich: Mapped[str | None] = mapped_column(Text, nullable=True)
+    drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    tao_boi: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id", ondelete="SET NULL"), nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cap_nhat_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HopDoanGhi(Base):
+    """Một đoạn ghi âm (~5 phút) của cuộc họp — tệp trên luu_tru + lời đã chép (stt_gateway)."""
+    __tablename__ = "hop_doan_ghi"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    cuoc_hop_id: Mapped[int] = mapped_column(ForeignKey("hop_cuoc_hop.id", ondelete="CASCADE"))
+    thu_tu: Mapped[int] = mapped_column(Integer)
+    tep: Mapped[str] = mapped_column(String(500))
+    ten_tep: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    mime: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    kich_thuoc: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    thoi_luong_giay: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trang_thai: Mapped[str] = mapped_column(String(12), default="CHO")
+    van_ban: Mapped[str | None] = mapped_column(Text, nullable=True)
+    loi: Mapped[str | None] = mapped_column(Text, nullable=True)
+    so_lan_thu: Mapped[int] = mapped_column(Integer, default=0)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HopViec(Base):
+    """Việc phát sinh từ cuộc họp (kế hoạch thực hiện của dự án)."""
+    __tablename__ = "hop_viec"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ma_du_an: Mapped[str] = mapped_column(String(40))
+    cuoc_hop_id: Mapped[int | None] = mapped_column(ForeignKey("hop_cuoc_hop.id", ondelete="SET NULL"), nullable=True)
+    ma_bien_ban: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    noi_dung: Mapped[str] = mapped_column(Text)
+    ben: Mapped[str] = mapped_column(String(20), default="SVWS")
+    phu_trach: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    han: Mapped[date | None] = mapped_column(Date, nullable=True)
+    uu_tien: Mapped[str] = mapped_column(String(12), default="Trung bình")
+    trang_thai: Mapped[str] = mapped_column(String(20), default="Chưa làm")
+    ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
+    can_cu: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cap_nhat_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

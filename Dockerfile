@@ -5,9 +5,10 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 # start.sh vẫn gọi psql như cũ (pg_wrapper của postgresql-client-common đặt psql/pg_dump trên PATH).
 # - Khóa PGDG dạng ASCII (.asc) để ở /usr/share/keyrings/, apt đọc thẳng qua signed-by → không cần gnupg.
 # - curl + ca-certificates chỉ cần lúc build; curl gỡ sau khi cài xong.
+# - ffmpeg: 🎙 biên bản họp (mig 177) đổi / cắt tệp ghi âm trước khi chép lời (app/stt_gateway.py).
 # - Tên bản Debian (trixie / bookworm…) đọc từ /etc/os-release lúc build để chọn đúng suite "<tên>-pgdg".
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      curl ca-certificates fonts-dejavu-core \
+      curl ca-certificates fonts-dejavu-core ffmpeg \
     && install -d -m 0755 /usr/share/keyrings \
     && curl -fsSL -o /usr/share/keyrings/postgresql-archive-keyring.asc \
          https://www.postgresql.org/media/keys/ACCC4CF8.asc \
