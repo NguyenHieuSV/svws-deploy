@@ -719,6 +719,7 @@ class ChamCongAnh(Base):
     kt_kinh_do: Mapped[float | None] = mapped_column(Float, nullable=True)
     kt_sai_so: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kt_tuoi_anh: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    nhac_ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # mig 178: đã nhắc chưa có ảnh kết thúc
     drive_bd_id: Mapped[str | None] = mapped_column(String(100), nullable=True)     # ☁ bản sao Google Drive
     drive_kt_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # mig 174: kế hoạch & báo cáo trong ngày + đánh giá
@@ -733,7 +734,6 @@ class ChamCongAnh(Base):
     ql_danh_gia_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    nhac_ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # mig 178: đã nhắc chưa có ảnh kết thúc
 
 
 class NgayLe(Base):
