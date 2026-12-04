@@ -47,8 +47,11 @@ def db(monkeypatch, tmp_path):
     hang = []
     monkeypatch.setattr(dv, "xep_hang", lambda i: hang.append(i))      # không bật luồng nền; test tự chạy
     monkeypatch.setattr(dv, "chay_phan_tich_nen", lambda i: True)
+    drive = []
+    monkeypatch.setattr(dv, "xep_drive", lambda i, bien_ban=False: drive.append((i, bien_ban)))
     monkeypatch.setattr(r, "muc_cua", lambda db_, vt, mod: "THAO_TAC")
     s.hang = hang
+    s.drive = drive
     return s
 
 
@@ -226,3 +229,89 @@ def test_doc_json_co_rao(db):
     assert dv.doc_json('Kết quả: {"a": 1} xong') == {"a": 1}
     with pytest.raises(RuntimeError):
         dv.doc_json("không có json")
+
+
+def _wav(tmp_path, ten, giay):
+    p = tmp_path / ten
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={giay}",
+                    "-ar", "16000", "-ac", "1", str(p)], check=True)
+    return p.read_bytes()
+
+
+class _DriveGia:
+    def __init__(self):
+        self.thu_muc, self.tep, self.doc, self.rac, self.n = [], [], [], [], 0
+
+    def _id(self):
+        self.n += 1
+        return f"F{self.n}"
+
+    def tim_hoac_tao_thu_muc(self, ten, cha):
+        self.thu_muc.append((ten, cha))
+        return self._id()
+
+    def tai_len_lon(self, data, ten, cha, mime, mo_ta=""):
+        self.tep.append((ten, cha, mime, len(data)))
+        return self._id()
+
+    def tai_len_google_doc(self, html, ten, cha, mo_ta=""):
+        self.doc.append((ten, cha, "BIÊN BẢN HỌP" in html))
+        return self._id()
+
+    def bo_vao_thung_rac(self, fid):
+        self.rac.append(fid)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="cần ffmpeg")
+def test_drive_thu_muc_rieng_ghi_am_gop_va_bien_ban(db, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "drive_bien_ban_folder_id", "GOC")
+    an = db.get(m.NguoiDung, 1)
+    ch = _tao(db, an)
+    for i in (1, 2):
+        _gui(db, ch["id"], an, thu_tu=i, data=_wav(tmp_path, f"{i}.wav", 4), ten=f"{i}.wav")
+    for i in db.hang:
+        dv.xu_ly_doan(i, db=db)
+    assert db.drive == []                                     # đang ghi → chưa đưa lên Drive
+    r.ket_thuc_ghi(ch["id"], db=db, nd=an)
+    assert db.drive == [(ch["id"], False)]
+    dg = _DriveGia()
+    dv.dong_bo_drive(ch["id"], db=db, dg=dg)
+    c = db.get(m.HopCuocHop, ch["id"])
+    assert dg.thu_muc == [("COA-300WW", "GOC"), ("COA-300WW-MOM-001 - Họp khởi động", "F1")]
+    assert len(dg.tep) == 1 and dg.tep[0][1] == "F2" and dg.tep[0][2] == "audio/mpeg" and dg.tep[0][0].endswith(".mp3")
+    assert c.drive_thu_muc_id == "F2" and c.drive_ghi_am_doan == 2 and c.drive_loi is None
+    dv.dong_bo_drive(ch["id"], db=db, dg=dg)                  # không có đoạn mới → không tải lại
+    assert len(dg.tep) == 1
+    _gui(db, ch["id"], an, thu_tu=3, data=_wav(tmp_path, "3.wav", 2), ten="3.wav")
+    dv.xu_ly_doan(db.hang[-1], db=db)
+    dv.dong_bo_drive(ch["id"], db=db, dg=dg)                  # thêm đoạn → gộp lại, tệp cũ vào Thùng rác
+    assert len(dg.tep) == 2 and dg.rac == ["F3"] and db.get(m.HopCuocHop, ch["id"]).drive_ghi_am_doan == 3
+    dv.phan_tich(ch["id"], db=db, goi=_phan_tich_gia())
+    assert db.drive[-1] == (ch["id"], True)
+    dv.dong_bo_drive(ch["id"], db=db, dg=dg, bien_ban=True)
+    assert dg.doc == [("COA-300WW-MOM-001 - Biên bản - Họp khởi động", "F2", True)]
+    ct = r.chi_tiet(ch["id"], db=db, _nd=an)
+    assert ct["drive_thu_muc_url"].endswith("/F2") and "docs.google.com/document" in ct["drive_url"]
+
+
+def test_drive_loi_ghi_lai_khong_chan(db, monkeypatch):
+    monkeypatch.setattr(settings, "drive_bien_ban_folder_id", "GOC")
+    an = db.get(m.NguoiDung, 1)
+    ch = _tao(db, an)
+
+    class Hong(_DriveGia):
+        def tim_hoac_tao_thu_muc(self, ten, cha):
+            raise RuntimeError("Drive báo 404")
+    dv.dong_bo_drive(ch["id"], db=db, dg=Hong())
+    assert "404" in db.get(m.HopCuocHop, ch["id"]).drive_loi
+
+
+def test_so_cuoc_hop_tim_va_loc(db):
+    an = db.get(m.NguoiDung, 1)
+    _tao(db, an, tieu_de="Họp khởi động", dia_diem="Nhà máy Phong Phú")
+    _tao(db, an, tieu_de="Họp tiến độ tuần 2", ma_du_an="AGT-1500", ten_khach_hang="Agtex")
+    assert len(r.ds_cuoc_hop(db=db, _nd=an)) == 2
+    assert [c["ma"] for c in r.ds_cuoc_hop(tu_khoa="phong phú", db=db, _nd=an)] == ["COA-300WW-MOM-001"]
+    assert [c["ma"] for c in r.ds_cuoc_hop(tu_khoa="AGTEX tuần", db=db, _nd=an)] == ["AGT-1500-MOM-001"]
+    assert r.ds_cuoc_hop(trang_thai="DA_PHAN_TICH", db=db, _nd=an) == []
+    assert len(r.ds_cuoc_hop(ma_du_an="AGT-1500", db=db, _nd=an)) == 1

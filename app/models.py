@@ -2140,7 +2140,12 @@ class HopCuocHop(Base):
     noi_dung_sua: Mapped[str | None] = mapped_column(Text, nullable=True)
     phan_tich: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     loi_phan_tich: Mapped[str | None] = mapped_column(Text, nullable=True)
-    drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)        # ☁ biên bản Google Docs
+    drive_thu_muc_id: Mapped[str | None] = mapped_column(String(100), nullable=True)     # ☁ thư mục riêng cuộc họp
+    drive_ghi_am_id: Mapped[str | None] = mapped_column(String(100), nullable=True)      # ☁ tệp ghi âm gộp (mp3)
+    drive_ghi_am_doan: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    drive_loi: Mapped[str | None] = mapped_column(Text, nullable=True)
+    drive_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     tao_boi: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id", ondelete="SET NULL"), nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     cap_nhat_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -139,6 +139,28 @@ def tai_len_google_doc(html: str, ten: str, cha_id: str, mo_ta: str = "") -> str
                 f"multipart/related; boundary={ranh_gioi}")["id"]
 
 
+def tai_len_lon(data: bytes, ten_file: str, cha_id: str, mime: str = "audio/mpeg", mo_ta: str = "") -> str:
+    """🎙 mig 177: tải tệp LỚN (ghi âm cả buổi, > 5 MB) bằng resumable upload — multipart chỉ nhận ≤ 5 MB. Trả về file id."""
+    meta = json.dumps({"name": _ten_an_toan(ten_file, 200), "parents": [cha_id], "description": mo_ta[:2000]}).encode()
+    req = urllib.request.Request(
+        _UPLOAD + "?uploadType=resumable&supportsAllDrives=true&fields=id", data=meta, method="POST",
+        headers={"Authorization": "Bearer " + _lay_token(), "Content-Type": "application/json; charset=UTF-8",
+                 "X-Upload-Content-Type": mime, "X-Upload-Content-Length": str(len(data))})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            vi_tri = r.headers.get("Location")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Drive lỗi HTTP {e.code} khi mở phiên tải: {e.read().decode('utf-8', 'replace')[:300]}") from e
+    if not vi_tri:
+        raise RuntimeError("Drive không trả địa chỉ tải lên (resumable)")
+    req = urllib.request.Request(vi_tri, data=data, method="PUT", headers={"Content-Type": mime})
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.loads(r.read().decode() or "{}")["id"]
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Drive lỗi HTTP {e.code} khi tải tệp: {e.read().decode('utf-8', 'replace')[:300]}") from e
+
+
 def link_google_doc(file_id: str | None) -> str | None:
     return f"https://docs.google.com/document/d/{file_id}/edit" if file_id else None
 

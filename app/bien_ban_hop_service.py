@@ -97,6 +97,8 @@ def xu_ly_doan(doan_id: int, db=None):
             d.trang_thai, d.loi = "LOI", str(e)[:500]
         cap_nhat_trang_thai(db, ch)
         db.commit()
+        if can_dong_bo_ghi_am(db, ch):
+            xep_drive(ch.id)
     finally:
         if rieng:
             db.close()
@@ -262,6 +264,8 @@ def phan_tich(ch_id: int, db=None, goi=None):
         try:
             a = (goi or _goi_claude)(*loi_nhac(ch, ban[:200000], mo))
             ap_dung_phan_tich(db, ch, a)
+            db.commit()
+            xep_drive(ch_id, bien_ban=True)
         except Exception as e:                                             # noqa: BLE001
             ch.trang_thai = "DA_PHAN_TICH" if ch.phan_tich else "SAN_SANG"
             ch.loi_phan_tich = str(e)[:500]
@@ -373,3 +377,141 @@ def bien_ban_text(ch: HopCuocHop, viec: list[HopViec]) -> str:
     L += ["", "VẤN ĐỀ CẦN LÀM RÕ"] + [f"{i}. {x.get('noi_dung', '')}"
                                       for i, x in enumerate([x for x in a.get("van_de_mo") or [] if isinstance(x, dict)], 1)]
     return "\n".join(L)
+
+# ---------------------------------------------------------------- ☁ Google Drive: thư mục riêng mỗi cuộc họp
+# <DRIVE_BIEN_BAN_FOLDER_ID>/<mã dự án>/<mã MOM - tiêu đề>/  ← tệp ghi âm GỘP cả buổi (mp3) + biên bản (Google Docs).
+# B2/R2 vẫn là kho chính; Drive là bản sao để xem / nghe / chia sẻ. Tự đồng bộ: ghi âm khi các đoạn đã chép lời xong
+# (có đoạn mới → gộp lại, tệp cũ vào Thùng rác); biên bản sau mỗi lần phân tích. Lỗi Drive không chặn việc khác.
+
+_qd: "queue.Queue[tuple[int, bool]]" = queue.Queue()
+_worker_d: threading.Thread | None = None
+_dang_drive: set[int] = set()
+
+
+def drive_bat() -> bool:
+    from . import drive_gateway
+    return bool(settings.drive_bien_ban_folder_id.strip() and drive_gateway._khoa_raw())
+
+
+def xep_drive(ch_id: int, bien_ban: bool = False):
+    """Đưa một cuộc họp vào hàng đợi đồng bộ Drive (không bật nếu chưa cấu hình)."""
+    global _worker_d
+    if not drive_bat():
+        return
+    _dang_drive.add(int(ch_id))
+    _qd.put((int(ch_id), bool(bien_ban)))
+    with _khoa:
+        if _worker_d is None or not _worker_d.is_alive():
+            _worker_d = threading.Thread(target=_chay_drive, name="hop-drive", daemon=True)
+            _worker_d.start()
+
+
+def _chay_drive():
+    while True:
+        ch_id, bb = _qd.get()
+        try:
+            dong_bo_drive(ch_id, bien_ban=bb)
+        except Exception as e:                                             # noqa: BLE001
+            print(f"[HOP_DRIVE] cuộc họp {ch_id}: {type(e).__name__}: {e}")
+        finally:
+            if _qd.empty():
+                _dang_drive.clear()
+            _qd.task_done()
+
+
+def ghep_ghi_am(doans: list[HopDoanGhi]) -> tuple[bytes, str, str]:
+    """Gộp các đoạn thành MỘT tệp mp3 mono 32 kbps (~14 MB / giờ). Không có ffmpeg: 1 đoạn → gửi nguyên tệp."""
+    import subprocess
+    import tempfile
+    ds = sorted(doans, key=lambda d: d.thu_tu)
+    if not stt_gateway.co_ffmpeg():
+        if len(ds) == 1:
+            d = ds[0]
+            duoi = stt_gateway._duoi(d.ten_tep, d.mime)
+            return luu_tru.doc(d.tep), duoi, d.mime or f"audio/{duoi}"
+        raise RuntimeError("Máy chủ chưa có ffmpeg để gộp các đoạn ghi âm")
+    with tempfile.TemporaryDirectory() as td:
+        vao = []
+        for d in ds:
+            p = os.path.join(td, f"{d.thu_tu:04d}.{stt_gateway._duoi(d.ten_tep, d.mime)}")
+            with open(p, "wb") as f:
+                f.write(luu_tru.doc(d.tep))
+            vao.append(p)
+        ra = os.path.join(td, "gop.mp3")
+        lenh = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        for p in vao:
+            lenh += ["-i", p]
+        lenh += ["-filter_complex", "".join(f"[{i}:a]" for i in range(len(vao))) + f"concat=n={len(vao)}:v=0:a=1[a]",
+                 "-map", "[a]", "-ac", "1", "-ar", "16000", "-b:a", "32k", ra]
+        r = subprocess.run(lenh, capture_output=True, timeout=1800)
+        if r.returncode != 0 or not os.path.exists(ra):
+            raise RuntimeError("Không gộp được ghi âm: " + r.stderr.decode("utf-8", "replace")[-200:])
+        with open(ra, "rb") as f:
+            return f.read(), "mp3", "audio/mpeg"
+
+
+def _ten_thu_muc(ch: HopCuocHop) -> str:
+    return f"{ch.ma} - {ch.tieu_de}" if ch.tieu_de else ch.ma
+
+
+def dong_bo_drive(ch_id: int, bien_ban: bool = False, db=None, dg=None):
+    """Đồng bộ một cuộc họp lên Drive: thư mục riêng → ghi âm gộp (khi số đoạn đổi) → biên bản (nếu bien_ban).
+    `dg` thay app.drive_gateway khi test."""
+    from . import drive_gateway
+    dg = dg or drive_gateway
+    rieng = db is None
+    db = db or SessionLocal()
+    try:
+        ch = db.get(HopCuocHop, ch_id)
+        if ch is None:
+            return
+        try:
+            goc = settings.drive_bien_ban_folder_id.strip()
+            if not goc:
+                raise RuntimeError("Chưa cấu hình DRIVE_BIEN_BAN_FOLDER_ID")
+            if not ch.drive_thu_muc_id:
+                ch.drive_thu_muc_id = dg.tim_hoac_tao_thu_muc(_ten_thu_muc(ch), dg.tim_hoac_tao_thu_muc(ch.ma_du_an, goc))
+                db.commit()
+            doans = db.query(HopDoanGhi).filter(HopDoanGhi.cuoc_hop_id == ch_id).all()
+            if doans and ch.drive_ghi_am_doan != len(doans):
+                data, duoi, mime = ghep_ghi_am(doans)
+                giay = sum(int(d.thoi_luong_giay or 0) for d in doans)
+                ten = f"{ch.ma} - Ghi âm {giay // 3600}h{giay // 60 % 60:02d}.{duoi}"
+                fid = dg.tai_len_lon(data, ten, ch.drive_thu_muc_id, mime,
+                                     mo_ta=f"Ghi âm cuộc họp {ch.ma} ({len(doans)} đoạn) — svws-app /hop")
+                cu, ch.drive_ghi_am_id, ch.drive_ghi_am_doan = ch.drive_ghi_am_id, fid, len(doans)
+                db.commit()
+                if cu:
+                    try:
+                        dg.bo_vao_thung_rac(cu)
+                    except Exception:                                      # noqa: BLE001
+                        pass
+            if bien_ban and ch.phan_tich:
+                viec = db.query(HopViec).filter(HopViec.cuoc_hop_id == ch_id).order_by(HopViec.id).all()
+                ten = f"{ch.ma} - Biên bản - {ch.tieu_de or ''}".strip(" -")
+                fid = dg.tai_len_google_doc(bien_ban_html(ch, viec), ten, ch.drive_thu_muc_id,
+                                            mo_ta=f"Biên bản họp {ch.ma} — svws-app /hop")
+                cu, ch.drive_file_id = ch.drive_file_id, fid
+                db.commit()
+                if cu:
+                    try:
+                        dg.bo_vao_thung_rac(cu)
+                    except Exception:                                      # noqa: BLE001
+                        pass
+            ch.drive_loi, ch.drive_luc = None, gio_hien_tai()
+        except Exception as e:                                             # noqa: BLE001
+            db.rollback()
+            ch = db.get(HopCuocHop, ch_id)
+            ch.drive_loi = str(e)[:500]
+        db.commit()
+    finally:
+        if rieng:
+            db.close()
+
+
+def can_dong_bo_ghi_am(db, ch: HopCuocHop) -> bool:
+    """Ghi âm sẵn sàng đưa lên Drive: đã thôi ghi, không còn đoạn chờ, số đoạn khác lần gộp trước."""
+    if ch is None or ch.trang_thai == "DANG_GHI":
+        return False
+    ds = db.query(HopDoanGhi).filter(HopDoanGhi.cuoc_hop_id == ch.id).all()
+    return bool(ds) and not any(d.trang_thai in ("CHO", "DANG") for d in ds) and ch.drive_ghi_am_doan != len(ds)

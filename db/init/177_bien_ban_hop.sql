@@ -2,6 +2,7 @@
 -- Trang điện thoại /hop: ghi âm bằng micro điện thoại, cắt thành từng ĐOẠN ~5 phút gửi lên ngay (mất sóng không mất cả buổi).
 -- Mỗi đoạn lưu kho tệp luu_tru (B2/R2), chạy nền chuyển giọng nói thành chữ (app/stt_gateway.py — OpenAI),
 -- rồi Claude (ANTHROPIC_API_KEY) lập biên bản MOM, phân tích và kế hoạch thực hiện. Quyền dùng chung module du_an.
+-- ☁ Drive (DRIVE_BIEN_BAN_FOLDER_ID): mỗi cuộc họp một thư mục — tệp ghi âm gộp cả buổi (mp3) + biên bản Google Docs, tự đồng bộ.
 
 CREATE TABLE IF NOT EXISTS hop_cuoc_hop (
     id               BIGSERIAL PRIMARY KEY,
@@ -22,12 +23,17 @@ CREATE TABLE IF NOT EXISTS hop_cuoc_hop (
     noi_dung_sua     TEXT,                                  -- bản chép lời đã chỉnh tay (NULL = dùng ghép các đoạn)
     phan_tich        JSONB,                                 -- kết quả Claude: tóm tắt, nội dung, yêu cầu KH, quyết định…
     loi_phan_tich    TEXT,
-    drive_file_id    VARCHAR(100),
+    drive_file_id    VARCHAR(100),                          -- ☁ biên bản (Google Docs) trên Drive
+    drive_thu_muc_id VARCHAR(100),                          -- ☁ thư mục riêng của cuộc họp: <gốc>/<mã DA>/<mã MOM - tiêu đề>
+    drive_ghi_am_id  VARCHAR(100),                          -- ☁ tệp ghi âm GỘP cả buổi (mp3) trên Drive
+    drive_ghi_am_doan INTEGER,                              -- số đoạn đã gộp vào tệp trên Drive (khác số đoạn hiện có → gộp lại)
+    drive_loi        TEXT,
+    drive_luc        TIMESTAMP,
     tao_boi          BIGINT REFERENCES nguoi_dung(id) ON DELETE SET NULL,
     tao_luc          TIMESTAMP,
     cap_nhat_luc     TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_hop_cuoc_hop_da ON hop_cuoc_hop (ma_du_an, so_thu_tu);
+CREATE INDEX IF NOT EXISTS ix_hop_cuoc_hop_ngay ON hop_cuoc_hop (ngay);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_hop_cuoc_hop_stt ON hop_cuoc_hop (ma_du_an, so_thu_tu);
 
 CREATE TABLE IF NOT EXISTS hop_doan_ghi (

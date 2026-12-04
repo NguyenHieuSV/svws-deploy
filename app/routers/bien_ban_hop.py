@@ -16,7 +16,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import bien_ban_hop_service as dv, drive_gateway, luu_tru, stt_gateway
@@ -59,7 +59,11 @@ def _ch_dict(ch: HopCuocHop, doans=None, chi_tiet=False) -> dict:
          "tieu_de": ch.tieu_de, "ngay": ch.ngay.isoformat() if ch.ngay else None, "gio": ch.gio,
          "dia_diem": ch.dia_diem, "chu_tri": ch.chu_tri, "tp_khach_hang": ch.tp_khach_hang, "tp_svws": ch.tp_svws,
          "ten_khach_hang": ch.ten_khach_hang, "trang_thai": ch.trang_thai, "loi_phan_tich": ch.loi_phan_tich,
-         "drive_url": drive_gateway.link_google_doc(ch.drive_file_id), "co_phan_tich": bool(ch.phan_tich)}
+         "drive_url": drive_gateway.link_google_doc(ch.drive_file_id), "co_phan_tich": bool(ch.phan_tich),
+         "drive_thu_muc_url": drive_gateway.link_thu_muc(ch.drive_thu_muc_id),
+         "drive_ghi_am_url": drive_gateway.link_tep(ch.drive_ghi_am_id), "drive_ghi_am_doan": ch.drive_ghi_am_doan,
+         "drive_loi": ch.drive_loi, "drive_luc": ch.drive_luc.isoformat(timespec="minutes") if ch.drive_luc else None,
+         "drive_dang": ch.id in dv._dang_drive}
     if doans is not None:
         d["so_doan"] = len(doans)
         d["thoi_luong_giay"] = sum(int(x.thoi_luong_giay or 0) for x in doans)
@@ -76,8 +80,7 @@ def _ch_dict(ch: HopCuocHop, doans=None, chi_tiet=False) -> dict:
 @router.get("/cau-hinh")
 def cau_hinh(_nd=Depends(yeu_cau(MODULE, "XEM"))):
     return {"chep_loi": stt_gateway.dang_bat(), "stt_provider": settings.stt_provider, "stt_model": settings.stt_model,
-            "phan_tich": bool(settings.anthropic_api_key), "drive": bool(settings.drive_bien_ban_folder_id.strip()
-                                                                           and drive_gateway._khoa_raw()),
+            "phan_tich": bool(settings.anthropic_api_key), "drive": dv.drive_bat(),
             "doan_giay": int(settings.hop_doan_giay or 300), "ffmpeg": stt_gateway.co_ffmpeg()}
 
 
@@ -90,12 +93,26 @@ def ds_du_an(db: Session = Depends(get_db), _nd=Depends(yeu_cau(MODULE, "XEM")))
 
 
 @router.get("/cuoc-hop")
-def ds_cuoc_hop(ma_du_an: str | None = None, db: Session = Depends(get_db), _nd=Depends(yeu_cau(MODULE, "XEM"))):
+def ds_cuoc_hop(ma_du_an: str | None = None, tu_khoa: str | None = None, trang_thai: str | None = None,
+                tu_ngay: date | None = None, den_ngay: date | None = None,
+                db: Session = Depends(get_db), _nd=Depends(yeu_cau(MODULE, "XEM"))):
+    """📚 Sổ cuộc họp: lọc theo dự án, từ khóa (mã, tiêu đề, khách hàng, dự án, địa điểm, thành phần), trạng thái, khoảng ngày."""
     q = db.query(HopCuocHop)
     if ma_du_an:
         q = q.filter(HopCuocHop.ma_du_an == ma_du_an)
+    if trang_thai:
+        q = q.filter(HopCuocHop.trang_thai == trang_thai)
+    if tu_ngay:
+        q = q.filter(HopCuocHop.ngay >= tu_ngay)
+    if den_ngay:
+        q = q.filter(HopCuocHop.ngay <= den_ngay)
+    for tu in (tu_khoa or "").split()[:6]:
+        mau = f"%{tu.lower()}%"
+        q = q.filter(or_(*[func.lower(func.coalesce(c, "")).like(mau) for c in (
+            HopCuocHop.ma, HopCuocHop.tieu_de, HopCuocHop.ten_khach_hang, HopCuocHop.ten_du_an, HopCuocHop.dia_diem,
+            HopCuocHop.tp_khach_hang, HopCuocHop.tp_svws, HopCuocHop.chu_tri)]))
     out = []
-    for ch in q.order_by(HopCuocHop.tao_luc.desc(), HopCuocHop.id.desc()).limit(300).all():
+    for ch in q.order_by(HopCuocHop.ngay.desc(), HopCuocHop.id.desc()).limit(500).all():
         d = _ch_dict(ch, _doans(db, ch.id))
         d["so_viec"] = db.query(func.count(HopViec.id)).filter(HopViec.cuoc_hop_id == ch.id).scalar()
         out.append(d)
@@ -222,6 +239,8 @@ def ket_thuc_ghi(ch_id: int, db: Session = Depends(get_db), nd=Depends(yeu_cau(M
         ch.trang_thai = "CHUYEN_CHU"
         dv.cap_nhat_trang_thai(db, ch)
         db.commit()
+    if dv.can_dong_bo_ghi_am(db, ch):
+        dv.xep_drive(ch.id)
     return _ch_dict(ch, _doans(db, ch_id))
 
 
@@ -284,23 +303,20 @@ def bien_ban(ch_id: int, dinh_dang: str = "html", db: Session = Depends(get_db),
 
 @router.post("/cuoc-hop/{ch_id}/drive")
 def luu_drive(ch_id: int, db: Session = Depends(get_db), nd=Depends(yeu_cau(MODULE, "THAO_TAC"))):
+    """☁ Đồng bộ ngay lên Drive (chạy nền): thư mục riêng của cuộc họp + tệp ghi âm gộp + biên bản (nếu đã phân tích).
+    Bình thường không cần bấm — ghi âm tự lên sau khi chép lời xong, biên bản tự lên sau mỗi lần phân tích."""
     ch = _ch(db, ch_id)
-    goc = settings.drive_bien_ban_folder_id.strip()
-    if not goc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa cấu hình DRIVE_BIEN_BAN_FOLDER_ID trên máy chủ")
-    if not ch.phan_tich:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cuộc họp chưa được phân tích")
-    try:
-        thu_muc = drive_gateway.tim_hoac_tao_thu_muc(ch.ma_du_an, goc)
-        ten = f"{ch.ma} - {ch.tieu_de or 'Biên bản họp'} - {ch.ngay.strftime('%d.%m.%Y') if ch.ngay else ''}".strip(" -")
-        fid = drive_gateway.tai_len_google_doc(dv.bien_ban_html(ch, _viec_cua(db, ch_id)), ten, thu_muc,
-                                               mo_ta=f"Biên bản họp {ch.ma} — svws-app /hop")
-    except Exception as e:                                                  # noqa: BLE001
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Không lưu được lên Drive: {e}")
-    ch.drive_file_id = fid
-    ghi_audit(db, nd.id, "LUU_DRIVE", "hop_cuoc_hop", ch.id, moi={"drive_file_id": fid})
+    if not dv.drive_bat():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa cấu hình DRIVE_BIEN_BAN_FOLDER_ID / Service Account Drive")
+    if ch.trang_thai == "DANG_GHI":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đang ghi âm — dừng ghi rồi mới lưu lên Drive")
+    if any(d.trang_thai in ("CHO", "DANG") for d in _doans(db, ch_id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Còn đoạn đang chép lời — ghi âm sẽ tự lên Drive khi xong")
+    ch.drive_loi = None
+    ghi_audit(db, nd.id, "LUU_DRIVE", "hop_cuoc_hop", ch.id)
     db.commit()
-    return {"drive_url": drive_gateway.link_google_doc(fid)}
+    dv.xep_drive(ch_id, bien_ban=bool(ch.phan_tich))
+    return {"dang": True}
 
 
 # ---------------------------------------------------------------- kế hoạch thực hiện (việc)

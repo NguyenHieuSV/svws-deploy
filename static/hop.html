@@ -38,9 +38,11 @@ textarea{resize:vertical;line-height:1.55}
 .err:empty{display:none}
 .tag{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;font-weight:600;background:#E6F1F3;color:var(--teal);white-space:nowrap}
 .tag.w{background:#FFF1E6;color:var(--warn)}.tag.r{background:#FBE6E1;color:var(--rec)}.tag.g{background:#E7F3EA;color:var(--ok)}
-.list a{display:block;text-decoration:none;color:inherit;border-top:1px solid var(--line);padding:12px 2px}
-.list a:first-child{border-top:0}
-.list b{display:block}
+.mh{font-size:13px;font-weight:700;color:var(--teal);margin:14px 0 2px;text-transform:none}.mh:first-child{margin-top:0}
+.mr{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line)}.mh+.mr{border-top:0}
+.mr>a:first-child{flex:1;display:block;text-decoration:none;color:inherit;padding:11px 2px}.mr>a>b,.mr>a>span{display:block}.mr>a>span.row{display:flex}
+.drv{flex:none;font-size:13px;font-weight:600;color:var(--teal);border:1px solid var(--line);border-radius:8px;padding:8px 10px;text-decoration:none}
+.chip{display:inline-block;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#EEF3F6;text-decoration:none;color:inherit;font-size:14px;min-height:36px}
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 -14px 14px;padding:0 14px;background:var(--panel);position:sticky;top:calc(56px + env(safe-area-inset-top));z-index:4}
 .tabs button{border:0;background:none;padding:12px 12px 10px;font-weight:600;color:var(--soft);border-bottom:3px solid transparent;white-space:nowrap;min-height:46px}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--teal)}
@@ -55,6 +57,7 @@ textarea{resize:vertical;line-height:1.55}
 .seg:first-child{border-top:0}
 .seg p{margin:6px 0 0;font-size:15px;white-space:pre-wrap}
 .paper{background:#fff;border:1px solid var(--line);border-radius:8px;width:100%;height:70vh}
+.drvs{display:flex;flex-wrap:wrap;gap:8px}.drvs a{font-weight:600;color:var(--teal);border:1px solid var(--line);border-radius:8px;padding:9px 12px;text-decoration:none;font-size:14px}
 .task{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:#fff}
 .task.late{border-color:#F0B8AC;background:#FFF7F5}
 .task textarea{min-height:60px}
@@ -89,7 +92,7 @@ function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clea
 const TT={DANG_GHI:["Đang ghi","r"],CHUYEN_CHU:["Đang chép lời","w"],SAN_SANG:["Chờ phân tích",""],DANG_PHAN_TICH:["Claude đang phân tích","w"],DA_PHAN_TICH:["Đã có biên bản","g"]};
 const DT={CHO:["Chờ chép lời","w"],DANG:["Đang chép lời","w"],XONG:["Đã chép","g"],LOI:["Lỗi","r"]};
 const tag=(m,k)=>{const x=m[k]||[k,""];return `<span class="tag ${x[1]}">${esc(x[0])}</span>`};
-const S={view:"list",du_an:[],ma:ls("hop.ma")||"",list:[],ch:null,tab:"ghi",viec:[],loc:"mo",cfg:{},err:""};
+const S={view:"list",tk:"",lt:"",du_an:[],ma:ls("hop.ma")||"",list:[],ch:null,tab:"ghi",viec:[],loc:"mo",cfg:{},err:""};
 
 async function api(p,o={}){o.headers=Object.assign({},o.headers||{},{Authorization:"Bearer "+TOKEN});
  if(o.json!==undefined){o.body=JSON.stringify(o.json);o.headers["Content-Type"]="application/json";delete o.json}
@@ -110,14 +113,27 @@ async function login(e){e.preventDefault();const em=$("#em").value.trim(),pw=$("
  catch(x){S.err="Không kết nối được máy chủ";render()}}
 
 /* ---------------- danh sách ---------------- */
-async function loadList(){S.list=S.ma?await jget("/hop/cuoc-hop?ma_du_an="+encodeURIComponent(S.ma)):await jget("/hop/cuoc-hop")}
+async function loadList(){const q=new URLSearchParams();if(S.ma)q.set("ma_du_an",S.ma);if(S.tk)q.set("tu_khoa",S.tk);if(S.lt)q.set("trang_thai",S.lt);
+ S.list=await jget("/hop/cuoc-hop?"+q.toString())}
+const ganDay=()=>{try{return JSON.parse(ls("hop.gan_day")||"[]")}catch(e){return[]}};
+function ghiGanDay(c){const a=ganDay().filter(x=>x.id!==c.id);a.unshift({id:c.id,ma:c.ma,tieu_de:c.tieu_de||""});ls("hop.gan_day",JSON.stringify(a.slice(0,6)))}
+const thang=s=>/^\d{4}-\d{2}/.test(s||"")?"Tháng "+s.slice(5,7)+"/"+s.slice(0,4):"Chưa có ngày";
 function vList(){const opts=S.du_an.map(d=>`<option value="${esc(d.ma)}"${d.ma===S.ma?" selected":""}>${esc(d.ma)} — ${esc(d.ten)}</option>`).join("");
  const extra=S.ma&&!S.du_an.some(d=>d.ma===S.ma)?`<option selected value="${esc(S.ma)}">${esc(S.ma)}</option>`:"";
- const cfg=S.cfg,warn=[!cfg.chep_loi&&"chưa bật chép lời (OPENAI_API_KEY)",!cfg.phan_tich&&"chưa bật phân tích (ANTHROPIC_API_KEY)"].filter(Boolean);
- return `${warn.length?`<div class="card" style="border-color:#F2C9A8"><span class="tag w">Cấu hình máy chủ</span> <span class="hint">Máy chủ ${esc(warn.join(", "))}. Vẫn ghi âm và lưu được; chép lời / phân tích chạy khi khóa được điền trên Render.</span></div>`:""}
- <div class="card"><label for="selDa" style="margin-top:0">Dự án</label><select id="selDa"><option value="">Tất cả dự án</option>${opts}${extra}</select>
- <div class="row" style="margin-top:12px"><button class="btn red" id="btnNew">Cuộc họp mới</button>${S.ma?'<button class="btn" id="btnPlan">Kế hoạch dự án</button>':""}</div></div>
- <div class="card"><h2>Cuộc họp ${S.ma?esc(S.ma):""}</h2><div class="list">${S.list.length?S.list.map(c=>`<a href="#ch-${c.id}"><b>${esc(c.ma)}</b>${esc(c.tieu_de||"(chưa đặt tiêu đề)")}<div class="row hint" style="margin-top:4px">${esc(vn(c.ngay))} · ${hms(c.thoi_luong_giay)} · ${c.so_viec||0} việc ${tag(TT,c.trang_thai)}</div></a>`).join(""):'<p class="hint">Chưa có cuộc họp nào.</p>'}</div></div>`}
+ const cfg=S.cfg,warn=[!cfg.chep_loi&&"chưa bật chép lời (OPENAI_API_KEY)",!cfg.phan_tich&&"chưa bật phân tích (ANTHROPIC_API_KEY)",!cfg.drive&&"chưa bật lưu Google Drive (DRIVE_BIEN_BAN_FOLDER_ID)"].filter(Boolean);
+ const gd=ganDay();let nhom="",rows="";
+ for(const c of S.list){const t=thang(c.ngay);if(t!==nhom){nhom=t;rows+=`<div class="mh">${esc(t)}</div>`}
+  rows+=`<div class="mr"><a href="#ch-${c.id}"><b>${esc(c.tieu_de||"(chưa đặt tiêu đề)")}</b><span class="hint">${esc(c.ma)}${c.ten_khach_hang?" · "+esc(c.ten_khach_hang):""}</span>
+  <span class="row hint" style="margin-top:4px">${esc(vn(c.ngay))} ${esc(c.gio||"")} · ${hms(c.thoi_luong_giay)} · ${c.so_viec||0} việc ${tag(TT,c.trang_thai)}</span></a>
+  ${c.drive_thu_muc_url?`<a class="drv" href="${esc(c.drive_thu_muc_url)}" target="_blank" rel="noopener" title="Mở thư mục trên Google Drive">Drive</a>`:""}</div>`}
+ return `${warn.length?`<div class="card" style="border-color:#F2C9A8"><span class="tag w">Cấu hình máy chủ</span> <span class="hint">Máy chủ ${esc(warn.join(", "))}. Vẫn ghi âm và lưu được trên svws-app.</span></div>`:""}
+ <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Sổ cuộc họp</h2><button class="btn red" id="btnNew">Cuộc họp mới</button></div>
+ ${gd.length?`<label style="margin-top:12px">Mở gần đây</label><div class="row">${gd.map(x=>`<a class="chip" href="#ch-${x.id}" title="${esc(x.tieu_de)}">${esc(x.ma.replace(/^.*-(MOM-\d+)$/,(m0,m1)=>x.ma.split("-MOM-")[0].slice(-12)+" "+m1))}</a>`).join("")}</div>`:""}
+ <label for="tk">Tìm cuộc họp</label><input id="tk" type="search" value="${esc(S.tk||"")}" placeholder="Mã, tiêu đề, khách hàng, người họp, địa điểm…">
+ <div class="g2"><div><label for="selDa">Dự án</label><select id="selDa"><option value="">Tất cả dự án</option>${opts}${extra}</select></div>
+ <div><label for="selTt">Trạng thái</label><select id="selTt"><option value="">Tất cả</option>${Object.entries(TT).map(([k,v])=>`<option value="${k}"${S.lt===k?" selected":""}>${esc(v[0])}</option>`).join("")}</select></div></div>
+ ${S.ma?'<div class="row" style="margin-top:12px"><button class="btn" id="btnPlan">Kế hoạch dự án</button></div>':""}</div>
+ <div class="card"><div class="hint" style="margin-bottom:4px">${S.list.length} cuộc họp${S.list.length>=500?" (hiện 500 cuộc gần nhất — thu hẹp bằng tìm kiếm)":""}</div><div class="list">${rows||'<p class="hint">Không có cuộc họp nào khớp.</p>'}</div></div>`}
 
 function vNew(){const d=S.du_an.find(x=>x.ma===S.ma);return `<div class="modal" id="mNew"><form class="card" id="fNew"><h2>Cuộc họp mới</h2>
  <label for="nDa">Dự án</label><select id="nDa"><option value="">— Mã dự án khác (nhập bên dưới) —</option>${S.du_an.map(x=>`<option value="${x.id}"${d&&d.id===x.id?" selected":""}>${esc(x.ma)} — ${esc(x.ten)}</option>`).join("")}</select>
@@ -191,8 +207,8 @@ function taiTep(f){if(!f||!S.ch)return;const id=S.ch.id;const fd=new FormData();
  x.onerror=()=>{toast("Mất kết nối khi tải lên");if(p)p.textContent=""};x.send(fd)}
 
 /* ---------------- chi tiết cuộc họp ---------------- */
-async function moCuocHop(id){S.ch=await jget("/hop/cuoc-hop/"+id);if(S.ch.ma_du_an!==S.ma){S.ma=S.ch.ma_du_an;ls("hop.ma",S.ma)}S.view="ch";render();hen()}
-let henH;function hen(){clearTimeout(henH);const c=S.ch;if(S.view!=="ch"||!c)return;const ban=c.trang_thai==="DANG_PHAN_TICH"||(c.doan||[]).some(d=>d.trang_thai==="CHO"||d.trang_thai==="DANG");
+async function moCuocHop(id){S.ch=await jget("/hop/cuoc-hop/"+id);ghiGanDay(S.ch);if(S.ch.ma_du_an!==S.ma){S.ma=S.ch.ma_du_an;ls("hop.ma",S.ma)}S.view="ch";render();hen()}
+let henH;function hen(){clearTimeout(henH);const c=S.ch;if(S.view!=="ch"||!c)return;const ban=c.trang_thai==="DANG_PHAN_TICH"||c.drive_dang||(c.doan||[]).some(d=>d.trang_thai==="CHO"||d.trang_thai==="DANG");
  if(ban)henH=setTimeout(async()=>{try{const n=await jget("/hop/cuoc-hop/"+c.id);const xong=c.trang_thai==="DANG_PHAN_TICH"&&n.trang_thai!=="DANG_PHAN_TICH";S.ch=n;
   if(xong){if(n.loi_phan_tich)toast("Phân tích lỗi: "+n.loi_phan_tich);else{toast("Đã có biên bản");S.tab="bb"}}
   const ta=$("#nd");if(!(ta&&(ta===document.activeElement||ta.dataset.sua)))render();else{const s=$("#segs");if(s)s.innerHTML=vSegs()}}catch(e){}hen()},5000)}
@@ -213,9 +229,17 @@ function vGhi(c,dang){const khac=R.rec&&!dang;
  <div class="row"><label class="btn" style="display:inline-flex;align-items:center;margin:0;color:inherit;font-size:16px">Chọn tệp ghi âm<input type="file" id="upF" accept="audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.aac,.amr,.ogg" hidden></label><span class="hint" id="upP"></span></div></div>
  <div class="card"><h2>Các đoạn đã ghi (${(c.doan||[]).length})</h2><div id="segs">${vSegs()}</div>
  ${(c.doan||[]).some(d=>d.trang_thai==="LOI")?'<div class="row" style="margin-top:8px"><button class="btn" id="chepLai">Chép lời lại các đoạn lỗi</button></div>':""}</div>
- ${vThongTin(c)}`}
+ ${vDrive(c)}${vThongTin(c)}`}
 function vSegs(){const c=S.ch;return (c.doan||[]).length?c.doan.map(d=>`<div class="seg"><div class="row"><b>Đoạn ${d.thu_tu}</b><span class="hint">${hms(d.thoi_luong_giay)} · ${Math.round((d.kich_thuoc||0)/1024)} KB</span>${tag(DT,d.trang_thai)}<button class="btn" data-nghe="${d.id}" style="min-height:34px;padding:0 10px;font-size:13px">Nghe</button></div>
  ${d.loi?`<div class="err">${esc(d.loi)}</div>`:""}${d.van_ban?`<p>${esc(d.van_ban)}</p>`:""}<div data-audio="${d.id}"></div></div>`).join(""):'<p class="hint">Chưa có đoạn ghi nào.</p>'}
+function vDrive(c){if(!S.cfg.drive)return `<div class="card"><h2>Google Drive</h2><p class="hint" style="margin:0">Máy chủ chưa cấu hình thư mục Drive (DRIVE_BIEN_BAN_FOLDER_ID). Ghi âm và biên bản vẫn lưu trên svws-app.</p></div>`;
+ const cho=(c.doan||[]).some(d=>d.trang_thai==="CHO"||d.trang_thai==="DANG"),moi=(c.doan||[]).length&&c.drive_ghi_am_doan!==(c.doan||[]).length;
+ return `<div class="card"><h2>Google Drive</h2><p class="hint" style="margin-top:0">Mỗi cuộc họp một thư mục riêng: tệp ghi âm gộp cả buổi (mp3) và biên bản (Google Docs). Tự lưu khi ghi âm đã chép lời xong và sau mỗi lần phân tích.</p>
+ <div class="drvs">${c.drive_thu_muc_url?`<a href="${esc(c.drive_thu_muc_url)}" target="_blank" rel="noopener">Mở thư mục cuộc họp</a>`:'<span class="hint">Chưa có thư mục</span>'}
+ ${c.drive_ghi_am_url?`<a href="${esc(c.drive_ghi_am_url)}" target="_blank" rel="noopener">Nghe ghi âm (${c.drive_ghi_am_doan} đoạn)</a>`:""}
+ ${c.drive_url?`<a href="${esc(c.drive_url)}" target="_blank" rel="noopener">Biên bản Google Docs</a>`:""}</div>
+ <div class="hint" id="drvMsg" style="margin-top:8px">${c.drive_dang?"Đang lưu lên Drive…":c.drive_loi?`<span class="err">${esc(c.drive_loi)}</span>`:cho?"Ghi âm sẽ tự lên Drive khi chép lời xong.":moi&&c.trang_thai!=="DANG_GHI"?"Có đoạn ghi chưa lên Drive.":c.drive_luc?"Cập nhật lúc "+esc(c.drive_luc.replace("T"," ")):""}</div>
+ <div class="row" style="margin-top:10px"><button class="btn" id="drive" ${c.drive_dang||cho||c.trang_thai==="DANG_GHI"?"disabled":""}>Lưu lên Drive ngay</button></div></div>`}
 function vThongTin(c){return `<details class="card"><summary style="font-weight:600;cursor:pointer;min-height:28px">Thông tin cuộc họp</summary><form id="fTt">
  <label for="tTd">Tiêu đề</label><input id="tTd" value="${esc(c.tieu_de)}"><div class="g2"><div><label for="tNg">Ngày</label><input id="tNg" type="date" value="${esc(c.ngay)}"></div><div><label for="tGio">Giờ</label><input id="tGio" type="time" value="${esc(c.gio)}"></div></div>
  <label for="tDd">Địa điểm</label><input id="tDd" value="${esc(c.dia_diem)}"><label for="tKh">Khách hàng</label><input id="tKh" value="${esc(c.ten_khach_hang)}"><label for="tCt">Chủ trì</label><input id="tCt" value="${esc(c.chu_tri)}">
@@ -232,8 +256,7 @@ function vNd(c){const cho=(c.doan||[]).some(d=>d.trang_thai==="CHO"||d.trang_tha
 function vBb(c){const a=c.phan_tich;if(!a)return `<div class="card"><p class="hint">Chưa có biên bản. Vào thẻ "Nội dung" và bấm "Phân tích và lập biên bản".</p></div>`;
  const li=(arr,f)=>arr&&arr.length?`<ul class="k">${arr.map(f).join("")}</ul>`:'<p class="hint">Không có.</p>';
  const ok=x=>x&&typeof x==="object";
- return `<div class="card"><div class="row"><button class="btn pri" id="drive" ${S.cfg.drive?"":"disabled"}>Lưu Google Drive</button><button class="btn" id="word">Tải Word</button><button class="btn" id="copy">Sao chép</button><button class="btn" id="in">In</button></div>
- <div class="hint" id="drvMsg" style="margin-top:8px">${c.drive_url?`Đã lưu: <a href="${esc(c.drive_url)}" target="_blank" rel="noopener">mở trên Google Docs</a>`:S.cfg.drive?"":"Máy chủ chưa cấu hình thư mục Drive (DRIVE_BIEN_BAN_FOLDER_ID)."}</div></div>
+ return `<div class="card"><div class="row"><button class="btn" id="word">Tải Word</button><button class="btn" id="copy">Sao chép</button><button class="btn" id="in">In</button></div></div>${vDrive(c)}
  <div class="card"><h2>Tóm tắt</h2><p style="margin:0">${esc(a.tom_tat)}</p></div>
  <div class="card"><h2>Nội dung đã thống nhất</h2>${li((a.quyet_dinh||[]).filter(Boolean),x=>`<li>${esc(x)}</li>`)}</div>
  <div class="card"><h2>Yêu cầu của khách hàng</h2>${li((a.yeu_cau_khach_hang||[]).filter(ok),x=>`<li>${esc(x.noi_dung)} <span class="tag ${x.muc_do==="Bắt buộc"?"r":""}">${esc(x.muc_do)}</span>${x.ghi_chu?`<br><span class="hint">${esc(x.ghi_chu)}</span>`:""}</li>`)}</div>
@@ -260,6 +283,8 @@ function render(){$("#hdrBtn").hidden=!TOKEN||S.view==="login";
  if(S.view==="plan"){app.innerHTML=`<div class="row" style="margin-bottom:8px"><a href="#" class="hint">← Danh sách</a></div><h2 style="margin:0 0 10px;font-size:20px">Kế hoạch dự án ${esc(S.ma)}</h2>`+vKh();bindKh();return}
  app.innerHTML=vCh();bindCh()}
 function bindList(){$("#selDa").onchange=async e=>{S.ma=e.target.value;ls("hop.ma",S.ma);await loadList();render()};
+ $("#selTt").onchange=async e=>{S.lt=e.target.value;await loadList();render()};
+ const tk=$("#tk");tk.oninput=()=>{clearTimeout(tk.h);tk.h=setTimeout(async()=>{S.tk=tk.value.trim();await loadList();const pos=tk.selectionStart;render();const n=$("#tk");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}},350)};
  $("#btnNew").onclick=()=>{S.modal=true;render()};const bp=$("#btnPlan");if(bp)bp.onclick=()=>{location.hash="ke-hoach"};
  if(S.modal){$("#fNew").onsubmit=taoMoi;$("#nHuy").onclick=()=>{S.modal=false;render()};$("#nDa").onchange=e=>{$("#nKhac").hidden=!!e.target.value;const d=S.du_an.find(x=>String(x.id)===e.target.value);if(d)$("#nKh").value=d.khach_hang||""}}}
 function bindCh(){document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=async()=>{S.tab=b.dataset.tab;if(S.tab==="kh")await loadViec();render()});
@@ -277,7 +302,8 @@ function bindCh(){document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=a
   $("#word").onclick=async()=>{try{const bl=await (await api(`/hop/cuoc-hop/${c.id}/bien-ban?dinh_dang=doc`)).blob();const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download=c.ma+".doc";document.body.appendChild(a);a.click();a.remove()}catch(x){toast(x.message)}};
   $("#copy").onclick=async()=>{try{const t=(await jget(`/hop/cuoc-hop/${c.id}/bien-ban?dinh_dang=text`)).text;await navigator.clipboard.writeText(t);toast("Đã sao chép biên bản")}catch(x){toast("Không sao chép được: "+x.message)}};
   $("#in").onclick=()=>{try{$("#bbF").contentWindow.print()}catch(x){toast("Không in được")}};
-  $("#drive").onclick=async()=>{const b=$("#drive");b.disabled=true;$("#drvMsg").textContent="Đang lưu lên Google Drive…";try{const r=await (await api(`/hop/cuoc-hop/${c.id}/drive`,{method:"POST"})).json();S.ch.drive_url=r.drive_url;$("#drvMsg").innerHTML=`Đã lưu: <a href="${esc(r.drive_url)}" target="_blank" rel="noopener">mở trên Google Docs</a>`}catch(x){$("#drvMsg").textContent=x.message}finally{b.disabled=false}}}
+}
+ const dr=$("#drive");if(dr)dr.onclick=async()=>{dr.disabled=true;try{await api(`/hop/cuoc-hop/${c.id}/drive`,{method:"POST"});toast("Đang lưu lên Google Drive…");moCuocHop(c.id)}catch(x){dr.disabled=false;toast(x.message)}};
  if(S.tab==="kh")bindKh()}
 async function loadViec(){S.viec=S.ma?await jget("/hop/viec?ma_du_an="+encodeURIComponent(S.ma)):[]}
 function bindKh(){$("#loc").onchange=e=>{S.loc=e.target.value;render()};
@@ -290,7 +316,8 @@ async function route(){const h=location.hash.slice(1);if(R.rec&&!h.startsWith("c
   else if(h==="ke-hoach"&&S.ma){await loadViec();S.view="plan";render()}
   else{S.view="list";S.modal=false;await loadList();render()}}catch(e){if(e.status===403){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p></div>`}else toast(e.message)}}
 addEventListener("hashchange",route);
-async function boot(){if(!TOKEN){S.view="login";return render()}
+async function boot(){try{const da=new URLSearchParams(location.search).get("da");if(da){S.ma=da.toUpperCase();ls("hop.ma",S.ma)}}catch(e){}
+ if(!TOKEN){S.view="login";return render()}
  try{const [cfg,da]=await Promise.all([jget("/hop/cau-hinh"),jget("/hop/du-an")]);S.cfg=cfg;S.du_an=da;$("#who").textContent=ls("svws_email")||"";guiHet();await route()}
  catch(e){if(e.status===403){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><p class="hint">Cần quyền xem module Dự án.</p></div>`}else if(TOKEN){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Thử lại</button></div>`}}}
 boot();
