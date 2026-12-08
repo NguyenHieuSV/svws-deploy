@@ -71,6 +71,7 @@ h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0}
 .busy{background:#fff;color:var(--ink);padding:18px 22px;border-radius:12px;font-weight:600}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;max-width:92vw;font-weight:600}
 @media(max-width:420px){.ses{grid-template-columns:60px 60px minmax(0,1fr)}.th{width:60px;height:60px}.open .el{font-size:28px}}
+@keyframes nhay{50%{opacity:.55}}
 </style>
 </head>
 <body>
@@ -138,7 +139,9 @@ function logout(){try{localStorage.removeItem("cc_me")}catch(e){}TOKEN=null;S.ta
 /* ---- đồng hồ theo máy chủ ---- */
 async function syncClock(){try{const t0=Date.now();const r=await fetch(API+"/cham-cong-anh/gio",{cache:"no-store"});const j=await r.json();const t1=Date.now();S.off=j.epoch_ms+(t1-t0)/2-t1;$("clkSrc").textContent="giờ máy chủ";}catch(e){$("clkSrc").textContent="chưa đồng bộ";}}
 setInterval(()=>{const p=vnParts(nowSv());$("clk").textContent=`${p.H}:${p.M}:${p.s}`;
-  for(const el of document.querySelectorAll("[data-since]"))el.textContent=live(nowSv()-Number(el.dataset.since));},1000);
+  for(const el of document.querySelectorAll("[data-since]"))el.textContent=live(nowSv()-Number(el.dataset.since));
+  for(const el of document.querySelectorAll("[data-han]")){const c=Math.max(0,Number(el.dataset.han)-Date.now()),m=Math.floor(c/60000),g=Math.floor(c%60000/1000);
+    el.textContent=`còn ${m}:${String(g).padStart(2,"0")}`;el.style.color=c<=600000?"var(--red)":"";el.style.fontWeight=c<=600000?"700":"";}},1000);
 syncClock();setInterval(syncClock,300000);
 
 /* ---- tải dữ liệu ---- */
@@ -231,6 +234,7 @@ function viewHuongDan(chuaDangNhap){
     <li>Giờ vào / giờ ra mỗi ngày tự ghi sang bảng chấm công của công ty.</li>
     <li>Chấm công / tăng ca <b>không đăng ký tay</b> nữa (kể cả ở app SVWS chính) — chỉ <b>nghỉ phép</b> là tự đăng ký, ở tab <b>Nghỉ phép</b> của app này hoặc app chính.</li></ul>`)}
   ${muc("8. Gặp lỗi thì làm gì",`<ul>
+    <li><b>🚨 Báo động:</b> ảnh chờ gửi được 20 phút (còn 10 phút) mà vẫn chưa gửi được thì điện thoại <b>rung, kêu, hiện khung đỏ</b> — ra chỗ có sóng / bật wifi ngay. Quá giờ dự kiến xong 30 phút chưa chụp kết thúc: app báo khi đang mở, và máy chủ nhắn Chat riêng cho anh/chị. Lưu ý: khi đã <b>tắt app</b> mà máy mất sóng thì điện thoại không tự báo được — nên để app mở khi đang chờ gửi ảnh.</li>
     <li><b>Mất sóng / "Không kết nối được máy chủ"</b>: không cần chụp lại — ảnh đã lưu trong máy (khung <b>⏳ ảnh chờ gửi</b>), có sóng app tự gửi, giờ tính theo <b>lúc chụp</b>. Phải có sóng lại trong <b>30 phút</b>; quá thì app báo, chụp lại ảnh mới. Đừng bấm Thoát khi còn ảnh chờ gửi.</li>
     <li><b>"Ảnh chụp cách đây … phút"</b>: ảnh cũ, bấm chụp lại ảnh mới.</li>
     <li><b>"Bạn đang làm … — chụp KẾT THÚC việc đó trước"</b>: kết thúc việc đang làm ở khung ĐANG LÀM.</li>
@@ -364,6 +368,7 @@ function viewViec(){
   if(mo)s+=`<div class="open"${mo.la_tang_ca?' style="border-color:#7a4cc2;background:#f7f2ff"':""}><div class="note">${mo.la_tang_ca?"⏱ ĐANG TĂNG CA":"ĐANG LÀM"}</div><h2 style="margin:2px 0 6px">${h(mo.ten_cong_viec)}</h2>
     <div class="el" data-since="${isoMs(mo.bat_dau_luc)}">${live(nowSv()-isoMs(mo.bat_dau_luc))}</div>
     <div class="note" style="margin-bottom:6px">Bắt đầu ${gio(mo.bat_dau_luc)} · ${ngay(mo.bat_dau_luc)}${mo.gio_du_kien_den?` · dự kiến xong ${h(mo.gio_du_kien_den)}`:""}</div>
+    ${hanKetThuc(mo)&&nowSv()>hanKetThuc(mo)?`<div class="err" style="margin-bottom:6px">⏰ Đã quá giờ dự kiến xong — xong việc nhớ chụp ảnh ${mo.la_tang_ca?"KẾT QUẢ":"KẾT THÚC"} ngay.</div>`:""}
     ${mo.muc_tieu?`<div class="kh" style="background:#fff"><b>${mo.la_tang_ca?"Nội dung tăng ca":"Mục tiêu hôm nay"}:</b> ${h(mo.la_tang_ca?(mo.noi_dung_tang_ca||mo.muc_tieu):mo.muc_tieu)}</div>`:""}
     ${mo.la_tang_ca?`<div class="note" style="margin-top:6px">Xong việc: chụp ảnh <b>KẾT QUẢ công việc</b> bằng nút bên dưới.</div>`:""}
     ${oKetThuc(mo.id)}</div>`;
@@ -565,7 +570,8 @@ async function guiCho(chuDong){
     while(S.q.length){
       const e=S.q[0];
       if(S.me&&e.email&&S.me.email&&e.email!==S.me.email)break;              // ảnh của tài khoản khác → chờ người đó đăng nhập
-      if(Date.now()-e.chup>HAN_CHO){await boCho(e,`Ảnh ${nhanLoai(e).toLowerCase()} «${e.ten}» chụp lúc ${gioMay(e.chup)} quá 30 phút chưa gửi được (mất sóng) — chụp lại ảnh mới.`);continue;}
+      if(Date.now()-e.chup>HAN_CHO){const m=`⛔ CHƯA NHẬN ĐƯỢC ẢNH ${nhanLoai(e).toUpperCase()} «${e.ten}» (chụp lúc ${gioMay(e.chup)}) — quá 30 phút vẫn mất sóng nên ảnh đã bị hủy. Ra chỗ có sóng và CHỤP LẠI ngay (giờ tính lúc chụp lại); cần điều chỉnh giờ thì báo quản lý.`;
+        await boCho(e,m);baoDong(m,true);continue;}
       if(e.ref){await boCho(e,`Ảnh kết thúc «${e.ten}» không gửi được vì ảnh bắt đầu chưa ghi nhận — chụp lại.`);continue;}
       try{
         if(e.loai==="new"){const v=await (await api("/cham-cong-anh/viec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(e.body)})).json();
@@ -598,14 +604,45 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)guiCho(fal
 setInterval(()=>{if(S.q.length)guiCho(false);},20000);
 hcAll().then(a=>{S.q=(a||[]).sort((x,y)=>x.chup-y.chup);if(S.q.length){render();guiCho(false);}}).catch(()=>{});
 
+/* ---- 🚨 BÁO ĐỘNG ảnh chưa gửi được / quên chụp kết thúc (anh Hiếu 04/12/2026) ----
+   App đang mở: ảnh chờ gửi được 20 phút (còn 10 phút) → rung + kêu + khung đỏ; quá 30 phút → báo hủy, chụp lại.
+   Mở lại app: còn ảnh chờ quá 20 phút / phiên quá giờ dự kiến xong 30 phút chưa chụp kết thúc → báo ngay.
+   (Web app KHÔNG thể tự rung khi đã tắt app mà máy mất sóng — máy chủ nhắn Chat «chưa nhận ảnh kết thúc» bù lại.) */
+const BAO_TRUOC=10*60e3;let AC=null;const DA_BAO={};
+document.addEventListener("click",()=>{try{if(!AC&&(window.AudioContext||window.webkitAudioContext))AC=new (window.AudioContext||window.webkitAudioContext)();AC&&AC.resume&&AC.resume();}catch(x){}},true);
+function keu(){try{if(!AC)return;AC.resume&&AC.resume();const t0=AC.currentTime;for(let i=0;i<3;i++){const o=AC.createOscillator(),g=AC.createGain();
+  o.type="square";o.frequency.value=i%2?660:990;g.gain.value=.25;o.connect(g);g.connect(AC.destination);o.start(t0+i*.35);o.stop(t0+i*.35+.25);}}catch(x){}}
+function baoDong(msg,daCo){
+  try{navigator.vibrate&&navigator.vibrate([500,200,500,200,900]);}catch(x){}keu();
+  if(!daCo){S.baoDong=msg;}
+  try{if(document.hidden&&window.Notification&&Notification.permission==="granted"&&navigator.serviceWorker)
+    navigator.serviceWorker.ready.then(r=>r.showNotification("Chấm công SV",{body:msg,icon:"/cham-cong/icon-192.png",tag:"cc-bao-dong",renotify:true,requireInteraction:true}));}catch(x){}
+  try{render();}catch(x){}
+}
+function hanKetThuc(mo){                         // giờ dự kiến xong (khung đã khai) — ca qua đêm thì sang hôm sau
+  if(!mo||!mo.gio_du_kien_den)return null;const bd=isoMs(mo.bat_dau_luc),d=mo.bat_dau_luc.slice(0,10);
+  let h2=isoMs(d+"T"+mo.gio_du_kien_den+":00");if(mo.gio_du_kien_tu&&mo.gio_du_kien_den<=mo.gio_du_kien_tu)h2+=86400e3;return h2>bd?h2:null;}
+function kiemBaoDong(){
+  for(const e of S.q){const con=HAN_CHO-(Date.now()-e.chup);
+    if(con<=BAO_TRUOC&&con>0&&!DA_BAO[e.k]){DA_BAO[e.k]=1;
+      baoDong(`⚠ CHƯA NHẬN ĐƯỢC ẢNH ${nhanLoai(e).toUpperCase()} «${e.ten}» — còn ${Math.ceil(con/60000)} phút. Ra chỗ có sóng hoặc bật wifi để ảnh tự gửi, quá 30 phút ảnh sẽ bị hủy.`);}}
+  const mo=S.me&&S.me.dang_mo,hk=hanKetThuc(mo);
+  if(mo&&hk&&nowSv()>hk+30*60e3&&!DA_BAO["kt"+mo.id]&&!ktCho(mo.id)){DA_BAO["kt"+mo.id]=1;
+    baoDong(`⏰ «${mo.ten_cong_viec}» đã quá giờ dự kiến xong (${mo.gio_du_kien_den}) hơn 30 phút mà CHƯA CÓ ẢNH KẾT THÚC — chụp ảnh kết thúc ngay khi xong việc.`);}
+}
+setInterval(kiemBaoDong,5000);setTimeout(kiemBaoDong,2500);
+
 function viewCho(){
-  if(!S.q.length&&!S.qLoi.length&&!S.offline)return "";
-  let s=`<div class="panel" style="border:2px solid var(--warn)">`;
+  if(!S.q.length&&!S.qLoi.length&&!S.offline&&!S.baoDong)return "";
+  let s=`<div class="panel" style="border:2px solid ${S.baoDong?"var(--red)":"var(--warn)"}">`;
+  if(S.baoDong)s+=`<div class="err" style="font-size:16px;font-weight:700;margin:0 0 8px;animation:nhay 1s step-end infinite">🚨 ${h(S.baoDong)}</div>
+    <button class="btn gh sm" data-act="baoDongX" style="margin-bottom:8px">Đã biết</button>`;
   if(S.offline)s+=`<p class="note" style="margin:0 0 6px">📶 <b>Mất sóng</b> — đang xem dữ liệu lần trước. Vẫn chụp ảnh chấm công bình thường, app tự gửi khi có sóng.</p>`;
   if(S.q.length)s+=`<h2 style="margin:0 0 4px">⏳ ${S.q.length} ảnh chờ gửi</h2>
     <p class="note" style="margin-top:0">Ảnh đã lưu trong máy, giờ chấm công tính theo <b>lúc chụp</b>. App tự gửi khi có sóng — phải gửi được trong <b>30 phút</b> sau khi chụp.</p>
-    ${S.q.map(e=>`<div class="sum"><span>${nhanLoai(e)} «${h(e.ten)}» · chụp <b class="tm">${gioMay(e.chup)}</b></span><span class="note">còn ${Math.max(0,Math.ceil((HAN_CHO-(Date.now()-e.chup))/60000))} phút</span></div>`).join("")}
-    <button class="btn big" data-act="guiCho" style="margin-top:8px">Gửi ngay</button>`;
+    ${S.q.map(e=>`<div class="sum"><span>${nhanLoai(e)} «${h(e.ten)}» · chụp <b class="tm">${gioMay(e.chup)}</b></span><span class="note" data-han="${e.chup+HAN_CHO}">còn ${Math.max(0,Math.ceil((HAN_CHO-(Date.now()-e.chup))/60000))} phút</span></div>`).join("")}
+    <button class="btn big" data-act="guiCho" style="margin-top:8px">Gửi ngay</button>
+    ${window.Notification&&Notification.permission==="default"?`<button class="btn gh sm" data-act="batTB" style="margin-top:6px">🔔 Bật thông báo khi app chạy nền</button>`:""}`;
   if(S.qLoi.length)s+=S.qLoi.map(m=>`<div class="err" style="margin-top:8px">${h(m)}</div>`).join("")+`<button class="btn gh sm" data-act="qLoiX" style="margin-top:6px">Đã hiểu</button>`;
   return s+`</div>`;
 }
@@ -620,6 +657,8 @@ document.addEventListener("click",async e=>{
   if(a==="out"){e.preventDefault();if(S.q.length){toast("Còn "+S.q.length+" ảnh chờ gửi — đợi có sóng gửi xong rồi mới Thoát");return;}logout();}
   else if(a==="guiCho")guiCho(true);
   else if(a==="qLoiX"){S.qLoi=[];render();}
+  else if(a==="baoDongX"){S.baoDong=null;try{navigator.vibrate&&navigator.vibrate(0);}catch(x){}render();}
+  else if(a==="batTB"){try{await Notification.requestPermission();}catch(x){}render();}
   else if(a==="cap"){const k=t.dataset.k,id=t.dataset.id;let kh=null,pt=null,tdg="";
     if(k==="bd"){kh=docKeHoach("kh"+id);if(!kh)return;}
     else{const v=($("ktPT")?.value||"").trim();pt=Number(v);if(v===""||!(pt>=0&&pt<=100)){toast("Nhập % hoàn thành mục tiêu trong ngày (0–100)");$("ktPT")?.focus();return;}
