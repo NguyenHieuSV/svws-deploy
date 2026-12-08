@@ -149,15 +149,21 @@ def test_nhan_vien_tu_nhap_viec(db, monkeypatch):
     from app.models import BaoCaoNgay
     BaoCaoNgay.__table__.create(db.get_bind())
     an, binh, ceo = (db.get(m.NguoiDung, i) for i in (1, 2, 3))
-    v = cc.tu_nhap_viec(cc.ViecTuNhapVao(ten_cong_viec="  Đấu điện tủ bơm ", ma_du_an="coa-25"), db, nd=an)
-    assert v["tu_nhap"] and v["ma_du_an"] == "COA-25" and v["bat_dau"] == "2026-11-30" and v["ket_thuc"] is None
+    V = lambda ten, **k: cc.ViecTuNhapVao(**{"ten_cong_viec": ten, "ma_du_an": "coa-25", "bat_dau": "2026-11-30",
+                                             "ket_thuc": "2026-12-02", **k})
+    v = cc.tu_nhap_viec(V("  Đấu điện tủ bơm "), db, nd=an)
+    assert v["tu_nhap"] and v["ma_du_an"] == "COA-25" and v["bat_dau"] == "2026-11-30" and v["ket_thuc"] == "2026-12-02"
+    for thieu in ("ma_du_an", "bat_dau", "ket_thuc"):                     # thiếu ô nào cũng không lưu
+        with pytest.raises(HTTPException) as e:
+            cc.tu_nhap_viec(V("x", **{thieu: " "}), db, nd=an)
+        assert "Nhập đủ thông tin" in e.value.detail
     me = cc.cua_toi(db, nd=an)
     tn = next(x for x in me["viec"] if x["id"] == v["id"])
     assert tn["tu_nhap"] and not next(x for x in me["viec"] if x["id"] == 1)["tu_nhap"]
     with pytest.raises(HTTPException):                                   # thiếu tên / ngày ngược
-        cc.tu_nhap_viec(cc.ViecTuNhapVao(ten_cong_viec=" "), db, nd=an)
+        cc.tu_nhap_viec(V(" "), db, nd=an)
     with pytest.raises(HTTPException):
-        cc.tu_nhap_viec(cc.ViecTuNhapVao(ten_cong_viec="x", bat_dau="2026-12-05", ket_thuc="2026-12-01"), db, nd=an)
+        cc.tu_nhap_viec(V("x", bat_dau="2026-12-05", ket_thuc="2026-12-01"), db, nd=an)
     with pytest.raises(HTTPException) as e:                              # Bình không xóa được việc của An
         cc.xoa_viec_tu_nhap(v["id"], db, nd=binh)
     assert e.value.status_code == 404
@@ -171,7 +177,7 @@ def test_nhan_vien_tu_nhap_viec(db, monkeypatch):
     with pytest.raises(HTTPException) as e:                              # đã có giờ công → không xóa
         cc.xoa_viec_tu_nhap(v["id"], db, nd=an)
     assert e.value.status_code == 409
-    v2 = cc.tu_nhap_viec(cc.ViecTuNhapVao(ten_cong_viec="Nhập nhầm"), db, nd=an)
+    v2 = cc.tu_nhap_viec(V("Nhập nhầm"), db, nd=an)
     assert cc.xoa_viec_tu_nhap(v2["id"], db, nd=an) == {"ok": True}
     assert db.get(m.GiaoViec, v2["id"]) is None
 
@@ -508,3 +514,16 @@ def test_mat_song_gui_tre_lui_ve_luc_chup(db):
     db.gio["t"] = datetime(2026, 11, 30, 9, 10, 0)
     r3 = _bd(db, 1, an, tuoi="1500")                                     # 8:45 chồng phiên trước (xong 9:00) → 9:00
     assert r3["bat_dau_luc"] == "2026-11-30T09:00:00"
+
+
+def test_ket_thuc_bat_buoc_tu_danh_gia(db):
+    an = db.get(m.NguoiDung, 1)
+    r = _bd(db, 1, an)
+    db.gio["t"] = datetime(2026, 11, 30, 10, 0, 0)
+    for rong in ("", "  ", "ok"):
+        with pytest.raises(HTTPException) as e:
+            _kt(db, r["id"], an, tu_danh_gia=rong)
+        assert e.value.status_code == 400 and "tự đánh giá" in e.value.detail
+    assert db.get(m.ChamCongAnh, r["id"]).ket_thuc_luc is None            # chưa ghi kết thúc
+    k = _kt(db, r["id"], an, tu_danh_gia="Xong 1 bơm, chờ vật tư bơm 2")
+    assert k["ket_thuc_luc"] and db.get(m.ChamCongAnh, r["id"]).tu_danh_gia.startswith("Xong 1 bơm")

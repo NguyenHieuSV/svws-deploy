@@ -332,9 +332,14 @@ def tu_nhap_viec(data: ViecTuNhapVao, db: Session = Depends(get_db), nd: NguoiDu
     ten = (data.ten_cong_viec or "").strip()[:250]
     if not ten:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập tên công việc")
+    # anh Hiếu 01/12/2026: việc tự nhập phải đủ thông tin mới lưu — tên, mã dự án, từ ngày, đến ngày
+    thieu = [n for n, v in (("Mã dự án", data.ma_du_an), ("Từ ngày", data.bat_dau), ("Đến ngày", data.ket_thuc))
+             if not (v or "").strip()]
+    if thieu:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập đủ thông tin: " + ", ".join(thieu))
     try:
-        bd = date.fromisoformat(data.bat_dau) if (data.bat_dau or "").strip() else gio_hien_tai().date()
-        kt = date.fromisoformat(data.ket_thuc) if (data.ket_thuc or "").strip() else None
+        bd = date.fromisoformat(data.bat_dau.strip())
+        kt = date.fromisoformat(data.ket_thuc.strip())
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ngày không hợp lệ (YYYY-MM-DD)")
     if kt and kt < bd:
@@ -436,13 +441,16 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
     if r.ket_thuc_luc is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Phiên này đã kết thúc lúc {r.ket_thuc_luc:%H:%M %d/%m}")
     pt = _phan_tram(phan_tram)
+    tdg = (tu_danh_gia or "").strip()[:2000]
+    if len(tdg) < 3:                                       # anh Hiếu 01/12/2026: bắt buộc tự đánh giá khi kết thúc
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nhập tự đánh giá (kết quả, khó khăn, việc còn lại)")
     tuoi = _kiem_tuoi_anh(tuoi_anh)
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
     luc = _luc_chup(nhan, tuoi, r.bat_dau_luc)             # gửi trễ (mất sóng) → lúc chụp, không trước giờ bắt đầu
     anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps,
                         f"⏱ KẾT QUẢ TĂNG CA — hoàn thành {pt}%" if r.la_tang_ca else f"Hoàn thành {pt}% mục tiêu trong ngày", nhan)
-    r.phan_tram, r.tu_danh_gia = pt, (tu_danh_gia or "").strip()[:2000] or None
+    r.phan_tram, r.tu_danh_gia = pt, tdg
     r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], tuoi
     r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     gc = (ghi_chu or "").strip()[:1000]

@@ -210,11 +210,11 @@ function viewHuongDan(chuaDangNhap){
     <li>Tab <b>Việc của tôi</b> → chọn việc → bấm <b>Bắt đầu việc này</b>.</li>
     <li>Nhập <b>Mục tiêu hoàn thành công việc hôm nay</b> và <b>giờ dự kiến từ … đến …</b>.</li>
     <li>Bấm <b>Chụp ảnh BẮT ĐẦU</b> → chụp ảnh hiện trường → app báo "Đã ghi BẮT ĐẦU lúc …".</li>
-    <li>Làm xong: trong khung <b>ĐANG LÀM</b>, nhập <b>% hoàn thành mục tiêu trong ngày</b> và <b>Tự đánh giá</b> (kết quả, khó khăn, việc còn lại).</li>
+    <li>Làm xong: trong khung <b>ĐANG LÀM</b>, nhập <b>% hoàn thành mục tiêu trong ngày</b> và <b>Tự đánh giá</b> (kết quả, khó khăn, việc còn lại) — <b>bắt buộc cả hai</b>, thiếu là không chụp được.</li>
     <li>Bấm <b>Chụp ảnh KẾT THÚC</b> → chụp → app báo giờ kết thúc, thời lượng và %.</li></ol>
     <div class="meo"><b>Hôm sau</b> làm tiếp việc đó: bấm <b>Bắt đầu việc này</b> lại, nhập mục tiêu mới và báo cáo % của ngày hôm đó.</div>`,!chuaDangNhap)}
   ${muc("5. Tự nhập việc",`<ol>
-    <li>Bấm <b>+ Tự nhập việc</b> → điền tên việc, mã dự án (nếu có), từ ngày / đến ngày.</li>
+    <li>Bấm <b>+ Tự nhập việc</b> → điền <b>đủ</b> tên việc, mã dự án, từ ngày, đến ngày (ô có dấu * bắt buộc — thiếu ô nào app báo ô đó, chưa lưu).</li>
     <li>Làm ngay: nhập mục tiêu + giờ dự kiến → <b>Lưu &amp; chụp ảnh BẮT ĐẦU</b>. Làm sau: bấm <b>Chỉ lưu</b>.</li></ol>
     <p>Việc tự nhập có nhãn <b>Tự nhập</b>. Nhập nhầm thì bấm <b>Xóa</b> (chỉ xóa được khi chưa chấm công lần nào).</p>`)}
   ${muc("6. Đăng ký nghỉ phép",`<ol>
@@ -346,7 +346,7 @@ function oKetThuc(id){return `
     <label class="f" style="margin-top:10px">% hoàn thành mục tiêu trong ngày *
       <div class="row" style="align-items:center"><input type="range" min="0" max="100" step="5" id="ktPTr" value="${S.ktPT??""}" style="flex:3 1 160px" oninput="document.getElementById('ktPT').value=this.value">
       <input class="i" type="number" min="0" max="100" inputmode="numeric" id="ktPT" placeholder="%" value="${S.ktPT??""}" style="flex:1 1 70px;margin:0" oninput="document.getElementById('ktPTr').value=this.value"></div></label>
-    <label class="f">Tự đánh giá (kết quả, khó khăn, việc còn lại)<textarea class="i" id="ktTDG" rows="2" maxlength="2000">${h(S.ktTDG||"")}</textarea></label>
+    <label class="f">Tự đánh giá * (kết quả, khó khăn, việc còn lại)<textarea class="i" id="ktTDG" rows="2" maxlength="2000" required>${h(S.ktTDG||"")}</textarea></label>
     <button class="btn cy big" data-act="cap" data-k="kt" data-id="${id}">Chụp ảnh KẾT THÚC</button>`;}
 function viewViec(){
   const me=S.me;if(!me)return `<div class="panel r" style="margin-top:14px"><p class="note">Đang tải…</p></div>`;
@@ -370,11 +370,12 @@ function viewViec(){
   s+=viewDkTC(ban);
   s+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="margin:0">Việc của tôi</h2>
     <button class="btn gh sm" data-act="moForm">${S.themViec?"Đóng":"+ Tự nhập việc"}</button></div>`;
-  if(S.themViec)s+=`<form id="tnForm" class="task" style="border-color:var(--cyan)">
+  if(S.themViec)s+=`<form id="tnForm" class="task" style="border-color:var(--cyan)" novalidate>
     <label class="f">Tên công việc *<input class="i" name="ten_cong_viec" maxlength="250" required placeholder="vd: Đấu điện tủ bơm bể điều hòa"></label>
-    <label class="f">Mã dự án<input class="i" name="ma_du_an" maxlength="40"></label>
-    <div class="row"><label class="f">Từ ngày<input class="i" type="date" name="bat_dau" value="${homNay()}"></label><label class="f">Đến ngày (nếu biết)<input class="i" type="date" name="ket_thuc"></label></div>
-    <div class="note" style="margin:6px 0">Bắt đầu làm ngay thì nhập thêm kế hoạch hôm nay:</div>${oKeHoach("tn")}
+    <label class="f">Mã dự án *<input class="i" name="ma_du_an" maxlength="40" required placeholder="vd: SVWS-DV-COA-25WW-0926"></label>
+    <div class="row"><label class="f">Từ ngày *<input class="i" type="date" name="bat_dau" value="${homNay()}" required></label><label class="f">Đến ngày *<input class="i" type="date" name="ket_thuc" value="${homNay()}" required></label></div>
+    <div class="note" style="margin:6px 0">Bắt đầu làm ngay (Lưu &amp; chụp) thì nhập thêm kế hoạch hôm nay:</div>${oKeHoach("tn")}
+    <div class="note" style="margin-top:6px">Các ô có dấu <b>*</b> phải nhập đủ mới lưu được.</div>
     <div class="row" style="margin-top:12px"><button type="button" class="btn red" style="flex:1 1 200px" data-act="newcap"${ban?" disabled":""}>Lưu &amp; chụp ảnh BẮT ĐẦU</button><button class="btn gh" style="flex:1 1 120px">Chỉ lưu</button></div>
     ${ban?`<div class="note" style="margin-top:4px">Đang làm việc khác — chụp KẾT THÚC trước khi bắt đầu việc mới</div>`:""}</form>`;
   if(!me.viec.length)s+=`<p class="note">Chưa có việc nào — bấm «+ Tự nhập việc» hoặc chờ quản lý giao.</p>`;
@@ -622,7 +623,7 @@ document.addEventListener("click",async e=>{
   else if(a==="cap"){const k=t.dataset.k,id=t.dataset.id;let kh=null,pt=null,tdg="";
     if(k==="bd"){kh=docKeHoach("kh"+id);if(!kh)return;}
     else{const v=($("ktPT")?.value||"").trim();pt=Number(v);if(v===""||!(pt>=0&&pt<=100)){toast("Nhập % hoàn thành mục tiêu trong ngày (0–100)");$("ktPT")?.focus();return;}
-      tdg=($("ktTDG")?.value||"").trim();}
+      tdg=($("ktTDG")?.value||"").trim();if(tdg.length<3){toast("Nhập tự đánh giá: kết quả, khó khăn, việc còn lại");$("ktTDG")?.focus();return;}}
     S.pick={k,id,kh,pt,tdg};$("cam").click();}
   else if(a==="moTC"){S.dkTC={viec:(S.me.viec[0]||{}).id,nd:"",den:""};render();setTimeout(()=>$("tcND")?.focus(),50);}
   else if(a==="dongTC"){S.dkTC=null;render();}
@@ -694,7 +695,11 @@ document.addEventListener("input",e=>{const id=e.target.id;     /* giữ % + t�
 document.addEventListener("change",e=>{const id=e.target.id;
   if(id==="fTu"||id==="fDen"||id==="fNv"){S.f[{fTu:"tu",fDen:"den",fNv:"nv"}[id]]=e.target.value;loadDs();}});
 function tnBody(){const f=$("tnForm");if(!f)return null;const fd=new FormData(f),b={};fd.forEach((v,k)=>b[k]=String(v).trim()||null);
-  if(!b.ten_cong_viec){toast("Nhập tên công việc trước");f.elements.ten_cong_viec.focus();return null;}return b;}
+  // anh Hiếu 01/12/2026: đủ thông tin mới lưu — báo ô còn thiếu đầu tiên và đưa con trỏ tới đó
+  for(const [k,ten] of [["ten_cong_viec","Tên công việc"],["ma_du_an","Mã dự án"],["bat_dau","Từ ngày"],["ket_thuc","Đến ngày"]])
+    if(!b[k]){toast("Nhập "+ten);f.elements[k].focus();return null;}
+  if(b.ket_thuc<b.bat_dau){toast("«Đến ngày» phải sau hoặc cùng «Từ ngày»");f.elements.ket_thuc.focus();return null;}
+  return b;}
 document.addEventListener("submit",async e=>{
   e.preventDefault();
   if(e.target.id==="npForm"){const fd=new FormData(e.target),b={loai:"NGHI_PHEP"};fd.forEach((v,k)=>b[k]=String(v).trim()||null);
