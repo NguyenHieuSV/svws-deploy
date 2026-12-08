@@ -65,10 +65,12 @@ app/
   chat_gateway.py  gửi Google Chat (webhook / app)
   scheduler.py     luồng nền trong tiến trình web (bản tin nhắc việc đầu ngày)
   luu_tru.py       lưu tệp: B2/S3 hoặc đĩa
+  stt_gateway.py   chuyển giọng nói thành chữ (OpenAI gpt-transcribe; ffmpeg cắt tệp) — biên bản họp
+  bien_ban_hop_service.py  hàng đợi chép lời nền + Claude lập biên bản / phân tích / kế hoạch
   audit.py         ghi audit_log
   routers/         mỗi module 1 file: auth, kho, ncc, du_an, ban_hang(+_ext), ke_toan(+_quy),
                    tai_chinh, nhan_su(+_kpi), cho_thue(+_ops), crm, vay, quy_trich_lap,
-                   cau_hinh, dich_vu_kt, quet_mail, doc_anh_bcvh
+                   cau_hinh, dich_vu_kt, quet_mail, doc_anh_bcvh, bien_ban_hop (🎙 /hop: ghi âm họp → biên bản)
 training.py        module Đào tạo /training (SQLModel, tự chứa) — giao diện static/training/index.html
 svws_registry/     module Design Registry /registry (chuẩn 3D Design & sổ đăng ký thiết kế, gọi Claude API phía server)
 static/            pwa/ (manifest, service worker), chup-anh.html, training/

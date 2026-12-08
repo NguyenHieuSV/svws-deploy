@@ -7,7 +7,7 @@ from .routers import (auth, kho, ncc, du_an, ban_hang, ke_toan, tai_chinh,
                       nhan_su, cho_thue, crm, ban_hang_ext, ke_toan_quy, vay, quy_trich_lap,
                       cau_hinh, nhan_su_kpi, cho_thue_ops, dich_vu_kt, quet_mail,
                       doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web,
-                      cham_cong_anh)
+                      cham_cong_anh, bien_ban_hop)
 from svws_registry import registry
 
 app = FastAPI(title="SVWS — Backend hợp nhất (9 module nghiệp vụ)")
@@ -17,7 +17,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"], expose_headers=["X-SVWS-Build"],
 )
 for r in (auth, kho, ncc, du_an, ban_hang, ke_toan, tai_chinh, nhan_su, cho_thue, crm, ban_hang_ext, ke_toan_quy, vay, quy_trich_lap, cau_hinh, nhan_su_kpi, cho_thue_ops, dich_vu_kt, quet_mail,
-                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web, cham_cong_anh):
+                      doc_anh_bcvh, dao_tao, sao_luu, nhat_ky, thi_cong, tich_hop, thiet_ke_web, cham_cong_anh, bien_ban_hop):
     app.include_router(r.router)
 app.include_router(registry.router)
 
@@ -59,6 +59,16 @@ def _init_registry():
         registry.init_db()
     except Exception as e:
         print(f"[REGISTRY] Không khởi tạo được DB: {type(e).__name__}: {e}")
+
+
+@app.on_event("startup")
+def _hop_chep_loi_lai():
+    """🎙 Biên bản họp (mig 177): xếp lại các đoạn ghi chưa chép lời xong. Lỗi KHÔNG chặn app khởi động."""
+    try:
+        from .bien_ban_hop_service import khoi_dong_lai
+        khoi_dong_lai()
+    except Exception as e:
+        print(f"[HOP_STT] Không xếp lại được: {type(e).__name__}: {e}")
 
 
 _HTML = os.path.join(os.path.dirname(__file__), "..", "svws_app.html")
@@ -121,6 +131,17 @@ def cham_cong_trang():
     if os.path.exists(_CHAM_CONG):
         return FileResponse(_CHAM_CONG, media_type="text/html; charset=utf-8", headers=_NO_CACHE)
     return {"he_thong": "SVWS", "trang_thai": "chua co trang cham cong"}
+
+
+_HOP = os.path.join(os.path.dirname(__file__), "..", "static", "hop.html")
+
+
+@app.get("/hop")
+def hop_trang():
+    """🎙 Trang điện thoại / máy tính: ghi âm cuộc họp dự án → biên bản + phân tích + kế hoạch (mig 177)."""
+    if os.path.exists(_HOP):
+        return FileResponse(_HOP, media_type="text/html; charset=utf-8", headers=_NO_CACHE)
+    return {"he_thong": "SVWS", "trang_thai": "chua co trang bien ban hop"}
 
 
 # --- Cài "BCVH SVWS" như app trên điện thoại (PWA): manifest, icon, service worker ---
