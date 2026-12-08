@@ -13,6 +13,11 @@
    đăng ký OT thường (duyệt xong tự cập nhật bảng lương — nhan_su._wt_dong_bo_luong). Số giờ đổi sau khi đã duyệt /
    từ chối → về lại CHO_DUYET để duyệt lại. Ngày đó đã có dòng OT cùng loại do người nhập (đăng ký / HR ghi) →
    KHÔNG ghi đè, không tạo trùng; phiên hiện cảnh báo để quản lý tự đối chiếu.
+3. ⏱ TĂNG CA PHẢI ĐĂNG KÝ (anh Hiếu 02/12 + 08/12/2026, áp dụng phiên bắt đầu từ HIEU_LUC_DK): tăng ca CHỈ tính
+   cho phiên «Đăng ký tăng ca» (cham_cong_anh.la_tang_ca — NV nêu nội dung công việc, chụp ảnh bắt đầu, ảnh kết quả
+   khi xong; không cần duyệt trước, giờ tăng ca vẫn vào Working time chờ duyệt). Cả NV hành chính lẫn NV làm theo ca.
+   Phiên THƯỜNG có giờ ngoài giờ làm việc (chụp kết thúc trễ, làm CN/lễ…) → KHÔNG tính tăng ca, vẫn là giờ làm chính
+   (giờ vào/ra ở bảng chấm công); nhắn riêng NV yêu cầu báo cáo / giải trình, đánh dấu ⚠ ở app chấm công.
 """
 from datetime import date, datetime, time, timedelta
 
@@ -26,6 +31,8 @@ NHAN = "[Chấm công ảnh]"
 KHOI_PHUT = 15
 _LOAI_OT = ("OT_THUONG", "OT_CUOI_TUAN", "OT_LE")
 TEN_OT = {"OT_THUONG": "ngoài giờ", "OT_CUOI_TUAN": "Chủ nhật", "OT_LE": "ngày lễ"}
+HIEU_LUC_DK = date(2026, 12, 10)                       # phiên bắt đầu từ ngày này mới áp quy tắc «tăng ca phải đăng ký»
+TY_LE_KHONG_DK = 0.0                                   # phần ngoài giờ không đăng ký: không tính tăng ca (giờ làm chính)
 
 
 def ngay_le_trong(db: Session, d1: date, d2: date) -> dict[date, str]:
@@ -36,9 +43,35 @@ def _giao(a1: datetime, a2: datetime, b1: datetime, b2: datetime) -> float:
     return max(0.0, (min(a2, b2) - max(a1, b1)).total_seconds() / 60)
 
 
+def xet_dang_ky(p) -> bool:
+    return p.bat_dau_luc.date() >= HIEU_LUC_DK
+
+
+def _phut_dk(p, a: datetime, b: datetime) -> float:
+    """Phút của đoạn tăng ca [a, b] được coi là đã đăng ký: phiên «Đăng ký tăng ca» → cả đoạn; phiên thường → 0.
+    Phiên trước ngày hiệu lực → coi như đã đăng ký hết (giữ cách tính cũ)."""
+    if p is None or not xet_dang_ky(p) or getattr(p, "la_tang_ca", False):
+        return (b - a).total_seconds() / 60
+    return 0.0
+
+
+def phut_tinh(ph: float, ph_dk: float) -> float:
+    """Phút tăng ca được TÍNH: chỉ phần đã đăng ký (phần ngoài khung × TY_LE_KHONG_DK = 0 → giờ làm chính)."""
+    return ph_dk + (ph - ph_dk) * TY_LE_KHONG_DK
+
+
 def chia_tang_ca(bd: datetime, kt: datetime, le: dict | set) -> dict[tuple[date, str], tuple[float, datetime, datetime]]:
     """Tách một phiên [bd, kt] thành phút tăng ca theo (ngày, loại) → (phút, lúc đầu, lúc cuối của phần tăng ca)."""
-    out: dict[tuple[date, str], tuple[float, datetime, datetime]] = {}
+    return {k: (v[0], v[2], v[3]) for k, v in _chia(bd, kt, le, None).items()}
+
+
+def chia_tang_ca_dk(p, le: dict | set) -> dict[tuple[date, str], tuple[float, float, datetime, datetime]]:
+    """Như chia_tang_ca nhưng kèm phút ĐÃ ĐĂNG KÝ: (ngày, loại) → (phút thực, phút đã đăng ký, đầu, cuối)."""
+    return _chia(p.bat_dau_luc, p.ket_thuc_luc, le, p)
+
+
+def _chia(bd, kt, le, p) -> dict[tuple[date, str], tuple[float, float, datetime, datetime]]:
+    out: dict[tuple[date, str], tuple[float, float, datetime, datetime]] = {}
     if kt is None or kt <= bd:
         return out
     d = bd.date()
@@ -55,8 +88,8 @@ def chia_tang_ca(bd: datetime, kt: datetime, le: dict | set) -> dict[tuple[date,
                 doan = [(s1, min(s2, g8), "OT_THUONG"), (max(s1, g17), s2, "OT_THUONG")]
             for a, b, loai in doan:
                 if b > a:
-                    ph, dau, cuoi = out.get((d, loai), (0.0, a, b))
-                    out[(d, loai)] = (ph + (b - a).total_seconds() / 60, min(dau, a), max(cuoi, b))
+                    ph, dk, dau, cuoi = out.get((d, loai), (0.0, 0.0, a, b))
+                    out[(d, loai)] = (ph + (b - a).total_seconds() / 60, dk + _phut_dk(p, a, b), min(dau, a), max(cuoi, b))
         d += timedelta(days=1)
     return out
 
@@ -91,12 +124,29 @@ def la_theo_ca(db: Session, nv_id: int) -> bool:
     return bool(db.query(NhanVien.lam_theo_ca).filter(NhanVien.id == nv_id).scalar())
 
 
-def phut_tang_ca_phien(r: ChamCongAnh, le) -> dict[str, float]:
-    """Hiển thị ở từng phiên: phút tăng ca theo loại (chưa làm tròn)."""
+def ot_phien(p, le, tc: dict | None = None) -> dict[tuple[date, str], tuple[float, float, datetime, datetime]]:
+    """Tăng ca của MỘT phiên: (ngày, loại) → (phút thực, phút đã đăng ký, đầu, cuối).
+    tc: kết quả tang_ca_theo_ca của NV làm theo ca (None = NV thường)."""
+    if tc is None:
+        return chia_tang_ca_dk(p, le)
+    x = tc.get(p.id)
+    if not x:
+        return {}
+    ph, dau, cuoi, loai = x
+    return {(p.bat_dau_luc.date(), loai): (ph, _phut_dk(p, dau, cuoi), dau, cuoi)}
+
+
+def phut_tang_ca_phien(r: ChamCongAnh, le, tc: dict | None = None) -> dict[str, float]:
+    """Hiển thị ở từng phiên: phút tăng ca ĐƯỢC TÍNH theo loại (chỉ phần đã đăng ký, chưa làm tròn)."""
     t: dict[str, float] = {}
-    for (_, loai), (ph, _, _) in chia_tang_ca(r.bat_dau_luc, r.ket_thuc_luc, le).items():
-        t[loai] = t.get(loai, 0) + ph
+    for (_, loai), (ph, dk, _, _) in ot_phien(r, le, tc).items():
+        t[loai] = t.get(loai, 0) + phut_tinh(ph, dk)
     return t
+
+
+def phut_khong_dk_phien(r: ChamCongAnh, le, tc: dict | None = None) -> float:
+    """Phút tăng ca THỰC TẾ nằm ngoài khung đã đăng ký (cần báo cáo / giải trình)."""
+    return sum(ph - dk for ph, dk, _, _ in ot_phien(r, le, tc).values())
 
 
 def _gio_tron(phut: float) -> float:
@@ -136,15 +186,12 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
         # 2) tăng ca theo loại
         tong: dict[str, list] = {}
         for p in phien:
-            if theo_ca:                                 # theo ca: tính cho ngày vào ca (vượt 8h / cả ca CN-lễ)
-                muc = ({(d, tc[p.id][3]): tc[p.id][:3]} if p.id in tc and p.bat_dau_luc.date() == d else {})
-            else:
-                muc = chia_tang_ca(p.bat_dau_luc, p.ket_thuc_luc, le)
-            for (dd, loai), (ph, dau, cuoi) in muc.items():
+            # theo ca: tính cho ngày vào ca (vượt 8h / cả ca CN-lễ); thường: tách theo khung 8–17 / CN / lễ
+            for (dd, loai), (ph, dk, dau, cuoi) in ot_phien(p, le, tc if theo_ca else None).items():
                 if dd != d:
                     continue
-                t = tong.setdefault(loai, [0.0, dau, cuoi, []])
-                t[0] += ph; t[1] = min(t[1], dau); t[2] = max(t[2], cuoi)
+                t = tong.setdefault(loai, [0.0, dau, cuoi, [], 0.0])
+                t[0] += phut_tinh(ph, dk); t[1] = min(t[1], dau); t[2] = max(t[2], cuoi); t[4] += ph - dk
                 t[3].append(f"#{p.id} {dau:%H:%M}–{cuoi:%H:%M}")
         for loai in _LOAI_OT:
             gio = _gio_tron(tong[loai][0]) if loai in tong else 0.0
@@ -161,7 +208,9 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
                 ket["bo_qua"].append(f"{d:%d/%m} {TEN_OT[loai]}: đã có dòng tăng ca nhập tay — không ghi đè")
                 continue
             t = tong[loai]
-            ghi_chu = (f"{NHAN} " + ", ".join(t[3]))[:300]
+            kdk = _gio_tron(t[4]) if t[4] >= KHOI_PHUT else 0.0
+            canh = f"⚠ thêm {kdk:g}h làm ngoài giờ KHÔNG đăng ký tăng ca — không tính, yêu cầu giải trình. " if kdk else ""
+            ghi_chu = (f"{NHAN} {canh}" + ", ".join(t[3]))[:300]
             if cua_app:
                 x = cua_app[0]
                 for thua in cua_app[1:]:
@@ -171,14 +220,14 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
                         ket["luong"].add(d)
                     x.trang_thai, x.nguoi_duyet, x.ly_do_tu_choi = "CHO_DUYET", None, None
                     ket["moi"].append({"ngay": d, "loai": loai, "gio": gio, "tu": f"{t[1]:%H:%M}", "den": f"{t[2]:%H:%M}",
-                                       "cu": float(x.so_gio or 0), "theo_ca": theo_ca})
+                                       "cu": float(x.so_gio or 0), "theo_ca": theo_ca, "khong_dk": kdk})
                 x.so_gio, x.ghi_chu, x.tt_tu, x.tt_den = gio, ghi_chu, f"{t[1]:%H:%M}", f"{t[2]:%H:%M}"
             else:
                 db.add(NgayNghiOt(nhan_vien_id=nv_id, ngay=d, loai=loai, so_gio=gio, so_ngay=0, ghi_chu=ghi_chu,
                                   nguoi_tao=nv_id, trang_thai="CHO_DUYET",
                                   tt_tu=f"{t[1]:%H:%M}", tt_den=f"{t[2]:%H:%M}"))
                 ket["moi"].append({"ngay": d, "loai": loai, "gio": gio, "tu": f"{t[1]:%H:%M}", "den": f"{t[2]:%H:%M}",
-                                   "cu": None, "theo_ca": theo_ca})
+                                   "cu": None, "theo_ca": theo_ca, "khong_dk": kdk})
     db.flush()
     for d in ket["luong"]:                              # dòng đã duyệt bị đổi / xóa → cập nhật lại bảng lương
         sp = db.begin_nested()                          # lỗi lương không làm hỏng phần chấm công đã ghi
@@ -190,6 +239,19 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
             sp.rollback()
             print(f"[CHAM_CONG_ANH] Không cập nhật được lương {d}: {type(e).__name__}: {str(e).splitlines()[0]}")
     return ket
+
+
+def tin_giai_trinh(ho_ten: str, r: ChamCongAnh, phut_kdk: float) -> str:
+    """Tin nhắn RIÊNG cho NV: làm ngoài giờ mà không đăng ký tăng ca → yêu cầu báo cáo / giải trình."""
+    return "\n".join([
+        f"⚠ *YÊU CẦU BÁO CÁO / GIẢI TRÌNH — {ho_ten}*",
+        f"• Ngày {r.bat_dau_luc:%d/%m/%Y} · {r.ten_cong_viec[:150]}",
+        f"• Thực tế: {r.bat_dau_luc:%H:%M}–{r.ket_thuc_luc:%H:%M}",
+        f"• Làm ngoài giờ làm việc {round(phut_kdk)} phút nhưng KHÔNG đăng ký tăng ca → phần này KHÔNG tính tăng ca (tính là giờ làm chính).",
+        "• Vui lòng mở app Chấm công → Việc → mục «⚠ Cần giải trình» để báo cáo lý do.",
+        "• Lần sau làm ngoài giờ: chụp ảnh KẾT THÚC phần giờ chính, rồi bấm «⏱ Đăng ký tăng ca» — nêu nội dung công việc, "
+        "chụp ảnh bắt đầu, xong việc chụp ảnh kết quả.",
+    ])
 
 
 def cac_ngay_cua(r: ChamCongAnh) -> list[date]:
@@ -206,7 +268,8 @@ def tin_tang_ca(ho_ten: str, moi: list[dict], ten_viec: str | None = None, phan_
         doi = f" (trước {x['cu']:g}h)" if x.get("cu") is not None else ""
         loai = (f"làm theo ca, vượt {GIO_CA_NGAY}h/ngày" if x.get("theo_ca") and x["loai"] == "OT_THUONG"
                 else nhan.get(x["loai"], x["loai"]))
-        dong.append(f"• Ngày {x['ngay']:%d/%m}: {x['gio']:g}h ({loai}) · {x['tu']}–{x['den']}{doi}")
+        kdk = f" — ⚠ thêm {x['khong_dk']:g}h ngoài giờ không đăng ký, không tính" if x.get("khong_dk") else ""
+        dong.append(f"• Ngày {x['ngay']:%d/%m}: {x['gio']:g}h ({loai}) · {x['tu']}–{x['den']}{doi}{kdk}")
     if ten_viec:
         dong.append(f"• Công việc: {ten_viec[:150]}" + (f" — hoàn thành {phan_tram}%" if phan_tram is not None else ""))
     if muc_tieu:

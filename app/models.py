@@ -733,6 +733,12 @@ class ChamCongAnh(Base):
     ql_danh_gia_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     tao_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # mig 177: ⏱ đăng ký tăng ca + giải trình làm ngoài giờ không đăng ký
+    la_tang_ca: Mapped[bool] = mapped_column(Boolean, default=False)
+    noi_dung_tang_ca: Mapped[str | None] = mapped_column(Text, nullable=True)
+    giai_trinh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    giai_trinh_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    nhac_giai_trinh_luc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class NgayLe(Base):

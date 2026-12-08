@@ -351,8 +351,9 @@ def test_drive_gateway_tao_yeu_cau_dung(monkeypatch):
 
 def test_ke_hoach_bao_cao_trong_ngay_va_danh_gia(db):
     an, binh, ceo = (db.get(m.NguoiDung, i) for i in (1, 2, 3))
-    for sai in (dict(muc_tieu=" "), dict(gio_tu="25:00"), dict(gio_tu="17:00", gio_den="08:00")):
-        with pytest.raises(HTTPException) as e:                          # thiếu mục tiêu / giờ sai / giờ ngược
+    # 17:00 → 08:00 nay là ca qua đêm (hợp lệ); chỉ chặn giờ đến = giờ từ
+    for sai in (dict(muc_tieu=" "), dict(gio_tu="25:00"), dict(gio_tu="17:00", gio_den="17:00")):
+        with pytest.raises(HTTPException) as e:                          # thiếu mục tiêu / giờ sai / giờ trùng
             _bd(db, 1, an, **sai)
         assert e.value.status_code == 400
     assert db.query(m.ChamCongAnh).count() == 0
