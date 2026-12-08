@@ -11,6 +11,12 @@ from app.routers import cham_cong_anh as cc
 from tests.test_cham_cong_anh import _bd, _kt, db, db_cong  # noqa: F401  (fixture dùng chung)
 
 
+@pytest.fixture(autouse=True)
+def _tat_quy_tac_dang_ky(monkeypatch):
+    """File này chỉ kiểm quy tắc LÀM THEO CA — tắt quy tắc «không đăng ký → 1/2» (có test riêng)."""
+    monkeypatch.setattr(cong, "HIEU_LUC_DK", date(2099, 1, 1))
+
+
 def test_tang_ca_theo_ca_qua_8h_ngay():
     """Thứ 2–7: cộng phiên bắt đầu cùng ngày, phần vượt 8h là tăng ca (ca đêm tính cho ngày vào ca).
     Chủ nhật / lễ: cả ca là tăng ca CN / lễ như mọi người."""
