@@ -127,6 +127,44 @@ def tai_len(data: bytes, ten_file: str, cha_id: str, mime: str = "image/jpeg", m
                 f"multipart/related; boundary={ranh_gioi}")["id"]
 
 
+def tai_len_google_doc(html: str, ten: str, cha_id: str, mo_ta: str = "") -> str:
+    """🎙 mig 177: tải một trang HTML lên và để Drive CHUYỂN thành Google Docs (biên bản họp). Trả về file id."""
+    ranh_gioi = "svws" + uuid.uuid4().hex
+    meta = json.dumps({"name": _ten_an_toan(ten, 200), "parents": [cha_id], "description": mo_ta[:2000],
+                       "mimeType": "application/vnd.google-apps.document"})
+    body = (f"--{ranh_gioi}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
+            f"--{ranh_gioi}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n").encode() + html.encode("utf-8") \
+        + f"\r\n--{ranh_gioi}--\r\n".encode()
+    return _goi(_UPLOAD + "?uploadType=multipart&supportsAllDrives=true&fields=id", body, "POST",
+                f"multipart/related; boundary={ranh_gioi}")["id"]
+
+
+def tai_len_lon(data: bytes, ten_file: str, cha_id: str, mime: str = "audio/mpeg", mo_ta: str = "") -> str:
+    """🎙 mig 177: tải tệp LỚN (ghi âm cả buổi, > 5 MB) bằng resumable upload — multipart chỉ nhận ≤ 5 MB. Trả về file id."""
+    meta = json.dumps({"name": _ten_an_toan(ten_file, 200), "parents": [cha_id], "description": mo_ta[:2000]}).encode()
+    req = urllib.request.Request(
+        _UPLOAD + "?uploadType=resumable&supportsAllDrives=true&fields=id", data=meta, method="POST",
+        headers={"Authorization": "Bearer " + _lay_token(), "Content-Type": "application/json; charset=UTF-8",
+                 "X-Upload-Content-Type": mime, "X-Upload-Content-Length": str(len(data))})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            vi_tri = r.headers.get("Location")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Drive lỗi HTTP {e.code} khi mở phiên tải: {e.read().decode('utf-8', 'replace')[:300]}") from e
+    if not vi_tri:
+        raise RuntimeError("Drive không trả địa chỉ tải lên (resumable)")
+    req = urllib.request.Request(vi_tri, data=data, method="PUT", headers={"Content-Type": mime})
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.loads(r.read().decode() or "{}")["id"]
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Drive lỗi HTTP {e.code} khi tải tệp: {e.read().decode('utf-8', 'replace')[:300]}") from e
+
+
+def link_google_doc(file_id: str | None) -> str | None:
+    return f"https://docs.google.com/document/d/{file_id}/edit" if file_id else None
+
+
 def bo_vao_thung_rac(file_id: str):
     """Chuyển tệp vào Thùng rác của Shared Drive (khôi phục được 30 ngày) — dùng khi CEO hủy phiên."""
     _goi(f"{_API}/{urllib.parse.quote(file_id)}?supportsAllDrives=true&fields=id",
