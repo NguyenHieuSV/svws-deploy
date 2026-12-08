@@ -259,7 +259,9 @@ def _ra(r: ChamCongAnh, ho_ten=None, ma_nv=None, tu_nhap=False, le=None, tcm=Non
             "phan_tram": r.phan_tram, "tu_danh_gia": r.tu_danh_gia, "ql_sao": r.ql_sao, "ql_nhan_xet": r.ql_nhan_xet,
             "ql_danh_gia_luc": r.ql_danh_gia_luc.isoformat(timespec="minutes") if r.ql_danh_gia_luc else None,
             "tang_ca": _tang_ca(r, le, tcm),
-            # ⚠ làm ngoài giờ dự kiến đã khai (không tính tăng ca) → cần báo cáo / giải trình
+            # ⏱ phiên đăng ký tăng ca + nội dung
+            "la_tang_ca": bool(r.la_tang_ca), "noi_dung_tang_ca": r.noi_dung_tang_ca,
+            # ⚠ làm ngoài giờ mà không đăng ký tăng ca (không tính tăng ca) → cần báo cáo / giải trình
             "ot_khong_dk_phut": _khong_dk(r, le, tcm), "giai_trinh": r.giai_trinh,
             "giai_trinh_luc": r.giai_trinh_luc.isoformat(timespec="minutes") if r.giai_trinh_luc else None}
 
@@ -374,9 +376,20 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
                   tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
                   sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
                   muc_tieu: str | None = Form(None), gio_tu: str | None = Form(None), gio_den: str | None = Form(None),
+                  tang_ca: str | None = Form(None), noi_dung_tang_ca: str | None = Form(None),
                   bg: BackgroundTasks = None,
                   db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     nhan = gio_hien_tai().replace(microsecond=0)           # chốt giờ MÁY CHỦ ngay khi nhận ảnh
+    # ⏱ ĐĂNG KÝ TĂNG CA (anh Hiếu 08/12/2026): bắt buộc nêu nội dung công việc khi tăng ca; ảnh bắt đầu = ảnh này,
+    #    ảnh kết quả = ảnh kết thúc phiên. Không cần duyệt trước — giờ tăng ca vào Working time chờ duyệt như cũ.
+    tang_ca = tang_ca if isinstance(tang_ca, str) else None              # gọi thẳng hàm (test) → mặc định Form()
+    noi_dung_tang_ca = noi_dung_tang_ca if isinstance(noi_dung_tang_ca, str) else None
+    la_tc = (tang_ca or "").strip().lower() in ("1", "true", "co", "on")
+    nd_tc = (noi_dung_tang_ca or "").strip()[:2000] if la_tc else None
+    if la_tc and len(nd_tc) < 10:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Đăng ký tăng ca: nêu nội dung công việc khi tăng ca (ít nhất 10 ký tự)")
+    if la_tc and not (muc_tieu or "").strip():
+        muc_tieu = nd_tc
     nv = _nv_bat_buoc(db, nd)
     g = db.get(GiaoViec, giao_viec_id)
     if g is None or g.nhan_vien_id != nv.id:
@@ -391,14 +404,16 @@ async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
     gps = _gps(vi_do, kinh_do, sai_so)
     kt_truoc = db.query(func.max(ChamCongAnh.ket_thuc_luc)).filter(ChamCongAnh.nhan_vien_id == nv.id).scalar()
     luc = _luc_chup(nhan, tuoi, kt_truoc)                  # gửi trễ (mất sóng) → lúc chụp, không chồng phiên trước
-    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps, f"Mục tiêu ({gtu}–{gden}): {mt}", nhan)
+    anh_dau = _dong_dau(data, "bd", luc, nv, g.ten_cong_viec, gps,
+                        f"⏱ TĂNG CA ({gtu}–{gden}): {nd_tc}" if la_tc else f"Mục tiêu ({gtu}–{gden}): {mt}", nhan)
     r = ChamCongAnh(giao_viec_id=g.id, nhan_vien_id=nv.id, ten_cong_viec=g.ten_cong_viec, ma_du_an=g.ma_du_an,
-                    muc_tieu=mt, gio_du_kien_tu=gtu, gio_du_kien_den=gden,
+                    muc_tieu=mt, gio_du_kien_tu=gtu, gio_du_kien_den=gden, la_tang_ca=la_tc, noi_dung_tang_ca=nd_tc,
                     bat_dau_luc=luc, anh_bat_dau="", bd_vi_do=gps[0], bd_kinh_do=gps[1], bd_sai_so=gps[2],
                     bd_tuoi_anh=tuoi, ghi_chu=(ghi_chu or "").strip()[:1000] or None, tao_luc=nhan)
     db.add(r); db.flush()
     r.anh_bat_dau = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"bat-dau_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")
     ghi_audit(db, nd.id, "TAO", "cham_cong_anh", r.id, moi={"giao_viec": g.id, "bat_dau": str(luc), "gps": gps[0] is not None,
+                                                             **({"dang_ky_tang_ca": nd_tc} if la_tc else {}),
                                                              **({"may_chu_nhan": str(nhan)} if nhan != luc else {})})
     _noi_app_chinh(db, nv.id, [luc.date()])
     db.commit()
@@ -425,7 +440,8 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
     data = await _doc_anh(anh)
     gps = _gps(vi_do, kinh_do, sai_so)
     luc = _luc_chup(nhan, tuoi, r.bat_dau_luc)             # gửi trễ (mất sóng) → lúc chụp, không trước giờ bắt đầu
-    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps, f"Hoàn thành {pt}% mục tiêu trong ngày", nhan)
+    anh_dau = _dong_dau(data, "kt", luc, nv, r.ten_cong_viec, gps,
+                        f"⏱ KẾT QUẢ TĂNG CA — hoàn thành {pt}%" if r.la_tang_ca else f"Hoàn thành {pt}% mục tiêu trong ngày", nhan)
     r.phan_tram, r.tu_danh_gia = pt, (tu_danh_gia or "").strip()[:2000] or None
     r.ket_thuc_luc, r.kt_vi_do, r.kt_kinh_do, r.kt_sai_so, r.kt_tuoi_anh = luc, gps[0], gps[1], gps[2], tuoi
     r.anh_ket_thuc = luu_tru.luu(anh_dau, "cham_cong_anh", r.id, f"ket-thuc_{luc:%Y%m%d-%H%M%S}.jpg", "image/jpeg")

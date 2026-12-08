@@ -13,10 +13,11 @@
    đăng ký OT thường (duyệt xong tự cập nhật bảng lương — nhan_su._wt_dong_bo_luong). Số giờ đổi sau khi đã duyệt /
    từ chối → về lại CHO_DUYET để duyệt lại. Ngày đó đã có dòng OT cùng loại do người nhập (đăng ký / HR ghi) →
    KHÔNG ghi đè, không tạo trùng; phiên hiện cảnh báo để quản lý tự đối chiếu.
-3. TĂNG CA PHẢI ĐĂNG KÝ (anh Hiếu 02/12/2026 17:47, áp dụng phiên bắt đầu từ HIEU_LUC_DK): «đăng ký» = khung giờ
-   DỰ KIẾN NV khai lúc chụp bắt đầu (gio_du_kien_tu – gio_du_kien_den). Tăng ca CHỈ tính phần nằm TRONG khung; phần
-   NGOÀI khung (chụp kết thúc trễ, vào sớm…) KHÔNG tính tăng ca — vẫn là giờ làm chính (giờ vào/ra ở bảng chấm công).
-   Phiên có phần ngoài khung → nhắn riêng NV yêu cầu báo cáo / giải trình, đánh dấu ⚠ ở app chấm công.
+3. ⏱ TĂNG CA PHẢI ĐĂNG KÝ (anh Hiếu 02/12 + 08/12/2026, áp dụng phiên bắt đầu từ HIEU_LUC_DK): tăng ca CHỈ tính
+   cho phiên «Đăng ký tăng ca» (cham_cong_anh.la_tang_ca — NV nêu nội dung công việc, chụp ảnh bắt đầu, ảnh kết quả
+   khi xong; không cần duyệt trước, giờ tăng ca vẫn vào Working time chờ duyệt). Cả NV hành chính lẫn NV làm theo ca.
+   Phiên THƯỜNG có giờ ngoài giờ làm việc (chụp kết thúc trễ, làm CN/lễ…) → KHÔNG tính tăng ca, vẫn là giờ làm chính
+   (giờ vào/ra ở bảng chấm công); nhắn riêng NV yêu cầu báo cáo / giải trình, đánh dấu ⚠ ở app chấm công.
 """
 from datetime import date, datetime, time, timedelta
 
@@ -30,8 +31,8 @@ NHAN = "[Chấm công ảnh]"
 KHOI_PHUT = 15
 _LOAI_OT = ("OT_THUONG", "OT_CUOI_TUAN", "OT_LE")
 TEN_OT = {"OT_THUONG": "ngoài giờ", "OT_CUOI_TUAN": "Chủ nhật", "OT_LE": "ngày lễ"}
-HIEU_LUC_DK = date(2026, 12, 3)                        # phiên bắt đầu từ ngày này mới áp quy tắc «tăng ca phải đăng ký»
-TY_LE_KHONG_DK = 0.0                                   # phần ngoài khung đã khai: không tính tăng ca (giờ làm chính)
+HIEU_LUC_DK = date(2026, 12, 10)                       # phiên bắt đầu từ ngày này mới áp quy tắc «tăng ca phải đăng ký»
+TY_LE_KHONG_DK = 0.0                                   # phần ngoài giờ không đăng ký: không tính tăng ca (giờ làm chính)
 
 
 def ngay_le_trong(db: Session, d1: date, d2: date) -> dict[date, str]:
@@ -42,29 +43,16 @@ def _giao(a1: datetime, a2: datetime, b1: datetime, b2: datetime) -> float:
     return max(0.0, (min(a2, b2) - max(a1, b1)).total_seconds() / 60)
 
 
-def khung_dk(p) -> tuple[datetime, datetime] | None:
-    """Khung giờ DỰ KIẾN NV khai lúc chụp bắt đầu = phần tăng ca «đã đăng ký». Giờ đến ≤ giờ từ → sang ngày hôm sau."""
-    tu, den = getattr(p, "gio_du_kien_tu", None), getattr(p, "gio_du_kien_den", None)
-    if not tu or not den:
-        return None
-    try:
-        a = datetime.combine(p.bat_dau_luc.date(), time.fromisoformat(tu))
-        b = datetime.combine(p.bat_dau_luc.date(), time.fromisoformat(den))
-    except ValueError:
-        return None
-    return (a, b + timedelta(days=1)) if b <= a else (a, b)
-
-
 def xet_dang_ky(p) -> bool:
     return p.bat_dau_luc.date() >= HIEU_LUC_DK
 
 
 def _phut_dk(p, a: datetime, b: datetime) -> float:
-    """Phút của đoạn tăng ca [a, b] được coi là đã đăng ký (phiên trước ngày hiệu lực → coi như đã đăng ký hết)."""
-    if p is None or not xet_dang_ky(p):
+    """Phút của đoạn tăng ca [a, b] được coi là đã đăng ký: phiên «Đăng ký tăng ca» → cả đoạn; phiên thường → 0.
+    Phiên trước ngày hiệu lực → coi như đã đăng ký hết (giữ cách tính cũ)."""
+    if p is None or not xet_dang_ky(p) or getattr(p, "la_tang_ca", False):
         return (b - a).total_seconds() / 60
-    k = khung_dk(p)
-    return _giao(a, b, *k) if k else 0.0
+    return 0.0
 
 
 def phut_tinh(ph: float, ph_dk: float) -> float:
@@ -221,7 +209,7 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
                 continue
             t = tong[loai]
             kdk = _gio_tron(t[4]) if t[4] >= KHOI_PHUT else 0.0
-            canh = f"⚠ thêm {kdk:g}h ngoài giờ đăng ký — không tính tăng ca, yêu cầu giải trình. " if kdk else ""
+            canh = f"⚠ thêm {kdk:g}h làm ngoài giờ KHÔNG đăng ký tăng ca — không tính, yêu cầu giải trình. " if kdk else ""
             ghi_chu = (f"{NHAN} {canh}" + ", ".join(t[3]))[:300]
             if cua_app:
                 x = cua_app[0]
@@ -254,15 +242,15 @@ def dong_bo_ngay(db: Session, nv_id: int, cac_ngay, gop: bool = True) -> dict:
 
 
 def tin_giai_trinh(ho_ten: str, r: ChamCongAnh, phut_kdk: float) -> str:
-    """Tin nhắn RIÊNG cho NV: làm quá giờ đã đăng ký → yêu cầu báo cáo / giải trình (anh Hiếu 02/12/2026)."""
-    kh = f"{r.gio_du_kien_tu}–{r.gio_du_kien_den}" if r.gio_du_kien_tu and r.gio_du_kien_den else "chưa khai"
+    """Tin nhắn RIÊNG cho NV: làm ngoài giờ mà không đăng ký tăng ca → yêu cầu báo cáo / giải trình."""
     return "\n".join([
-        f"⚠ *YÊU CẦU BÁO CÁO / GIẢI TRÌNH TĂNG CA — {ho_ten}*",
+        f"⚠ *YÊU CẦU BÁO CÁO / GIẢI TRÌNH — {ho_ten}*",
         f"• Ngày {r.bat_dau_luc:%d/%m/%Y} · {r.ten_cong_viec[:150]}",
-        f"• Thực tế: {r.bat_dau_luc:%H:%M}–{r.ket_thuc_luc:%H:%M} · giờ dự kiến đã khai: {kh}",
-        f"• Làm ngoài giờ đã đăng ký: {round(phut_kdk)} phút → phần này KHÔNG tính tăng ca (tính là giờ làm chính).",
-        "• Vui lòng mở app Chấm công → Việc → mục «⚠ Cần giải trình» để báo cáo lý do làm thêm giờ.",
-        "• Tăng ca chỉ được tính khi đã đăng ký: lần sau khai đúng giờ dự kiến (từ … đến …) lúc chụp ảnh bắt đầu.",
+        f"• Thực tế: {r.bat_dau_luc:%H:%M}–{r.ket_thuc_luc:%H:%M}",
+        f"• Làm ngoài giờ làm việc {round(phut_kdk)} phút nhưng KHÔNG đăng ký tăng ca → phần này KHÔNG tính tăng ca (tính là giờ làm chính).",
+        "• Vui lòng mở app Chấm công → Việc → mục «⚠ Cần giải trình» để báo cáo lý do.",
+        "• Lần sau làm ngoài giờ: chụp ảnh KẾT THÚC phần giờ chính, rồi bấm «⏱ Đăng ký tăng ca» — nêu nội dung công việc, "
+        "chụp ảnh bắt đầu, xong việc chụp ảnh kết quả.",
     ])
 
 
@@ -280,7 +268,7 @@ def tin_tang_ca(ho_ten: str, moi: list[dict], ten_viec: str | None = None, phan_
         doi = f" (trước {x['cu']:g}h)" if x.get("cu") is not None else ""
         loai = (f"làm theo ca, vượt {GIO_CA_NGAY}h/ngày" if x.get("theo_ca") and x["loai"] == "OT_THUONG"
                 else nhan.get(x["loai"], x["loai"]))
-        kdk = f" — ⚠ thêm {x['khong_dk']:g}h ngoài giờ đăng ký, không tính" if x.get("khong_dk") else ""
+        kdk = f" — ⚠ thêm {x['khong_dk']:g}h ngoài giờ không đăng ký, không tính" if x.get("khong_dk") else ""
         dong.append(f"• Ngày {x['ngay']:%d/%m}: {x['gio']:g}h ({loai}) · {x['tu']}–{x['den']}{doi}{kdk}")
     if ten_viec:
         dong.append(f"• Công việc: {ten_viec[:150]}" + (f" — hoàn thành {phan_tram}%" if phan_tram is not None else ""))
