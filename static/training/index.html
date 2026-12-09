@@ -4801,6 +4801,10 @@ goHome();
 .s2tx>ul,.s2tx>ol,.s2p>ul{margin:.25em 0 0 0;padding:0;list-style:none}
 .s2ul>li{position:relative;padding-left:1.1em;margin:.18em 0}
 .s2ul>li:before{content:"";position:absolute;left:.15em;top:.62em;width:.45em;height:.45em;border-radius:2px;background:var(--acc)}
+.s2it{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:.5em;align-items:start}
+.s2it .s2n{width:.5em;height:.5em;border-radius:2px;background:var(--acc);margin:.55em 0 0 .45em}
+.s2it.s2on .s2n{width:1.45em;height:1.45em;border-radius:50%;margin:.08em 0 0;color:#fff;font-weight:800;font-size:.85em;display:flex;align-items:center;justify-content:center}
+.s2it.kc{padding:.4em .7em}.s2it.kc:before{display:none}
 .s2ol{counter-reset:s2;list-style:none;padding:0;margin:.3em 0 0}
 .s2ol>li{counter-increment:s2;position:relative;padding-left:2em;margin:.3em 0}
 .s2ol>li:before{content:counter(s2);position:absolute;left:0;top:.1em;width:1.45em;height:1.45em;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:.85em;display:flex;align-items:center;justify-content:center}
@@ -4911,11 +4915,17 @@ var SL2={
  para:function(html,first){
   var S=SL2.sentences(html),out=[],buf=[];
   function flush(){if(!buf.length)return;var h=buf.join(' ');out.push('<div class="s2p'+SL2.kc(h)+'">'+SL2.rich(h)+'</div>');buf=[];}
+  /* danh sách dài → mỗi ý một khối (để chia trang được) */
+  function items(L,lead){
+   if(L.pre&&L.pre.trim())out.push('<div class="'+(lead?'s2lead':'s2p')+SL2.kc(L.pre)+'">'+L.pre.trim()+'</div>');
+   L.items.forEach(function(x,j){out.push('<div class="s2p s2it'+(L.ol?' s2on':'')+SL2.kc(x)+'"><span class="s2n">'+(L.ol?(j+1):'')+'</span><span>'+x+'</span></div>');});
+  }
   S.forEach(function(s,i){
    var hd=SL2.head(s);
    if(hd){flush();out.push('<div class="s2t'+SL2.kc(s)+'"><span class="s2k'+(hd[0].length>22?' wrap':'')+'">'+hd[0]+'</span><div class="s2tx">'+SL2.rich(hd[1])+'</div></div>');return;}
-   if(first&&i===0&&!out.length){out.push('<div class="s2lead'+SL2.kc(s)+'">'+SL2.rich(s)+'</div>');return;}
-   var r=SL2.enumList(s)||SL2.semiList(s);
+   var r=SL2.enumList(s)||SL2.semiList(s),isLead=first&&i===0&&!out.length;
+   if(r&&(r.ol||s.length>380)){flush();items(r,isLead);return;}
+   if(isLead&&s.length<=260){out.push('<div class="s2lead'+SL2.kc(s)+'">'+SL2.rich(s)+'</div>');return;}
    if(r){flush();buf.push(s);flush();return;}
    buf.push(s);if(buf.join(' ').length>170||buf.length>=2)flush();
   });
