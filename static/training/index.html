@@ -4801,6 +4801,10 @@ goHome();
 .s2tx>ul,.s2tx>ol,.s2p>ul{margin:.25em 0 0 0;padding:0;list-style:none}
 .s2ul>li{position:relative;padding-left:1.1em;margin:.18em 0}
 .s2ul>li:before{content:"";position:absolute;left:.15em;top:.62em;width:.45em;height:.45em;border-radius:2px;background:var(--acc)}
+.s2it{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:.5em;align-items:start}
+.s2it .s2n{width:.5em;height:.5em;border-radius:2px;background:var(--acc);margin:.55em 0 0 .45em}
+.s2it.s2on .s2n{width:1.45em;height:1.45em;border-radius:50%;margin:.08em 0 0;color:#fff;font-weight:800;font-size:.85em;display:flex;align-items:center;justify-content:center}
+.s2it.kc{padding:.4em .7em}.s2it.kc:before{display:none}
 .s2ol{counter-reset:s2;list-style:none;padding:0;margin:.3em 0 0}
 .s2ol>li{counter-increment:s2;position:relative;padding-left:2em;margin:.3em 0}
 .s2ol>li:before{content:counter(s2);position:absolute;left:0;top:.1em;width:1.45em;height:1.45em;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:.85em;display:flex;align-items:center;justify-content:center}
@@ -4911,11 +4915,17 @@ var SL2={
  para:function(html,first){
   var S=SL2.sentences(html),out=[],buf=[];
   function flush(){if(!buf.length)return;var h=buf.join(' ');out.push('<div class="s2p'+SL2.kc(h)+'">'+SL2.rich(h)+'</div>');buf=[];}
+  /* danh sách dài → mỗi ý một khối (để chia trang được) */
+  function items(L,lead){
+   if(L.pre&&L.pre.trim())out.push('<div class="'+(lead?'s2lead':'s2p')+SL2.kc(L.pre)+'">'+L.pre.trim()+'</div>');
+   L.items.forEach(function(x,j){out.push('<div class="s2p s2it'+(L.ol?' s2on':'')+SL2.kc(x)+'"><span class="s2n">'+(L.ol?(j+1):'')+'</span><span>'+x+'</span></div>');});
+  }
   S.forEach(function(s,i){
    var hd=SL2.head(s);
    if(hd){flush();out.push('<div class="s2t'+SL2.kc(s)+'"><span class="s2k'+(hd[0].length>22?' wrap':'')+'">'+hd[0]+'</span><div class="s2tx">'+SL2.rich(hd[1])+'</div></div>');return;}
-   if(first&&i===0&&!out.length){out.push('<div class="s2lead'+SL2.kc(s)+'">'+SL2.rich(s)+'</div>');return;}
-   var r=SL2.enumList(s)||SL2.semiList(s);
+   var r=SL2.enumList(s)||SL2.semiList(s),isLead=first&&i===0&&!out.length;
+   if(r&&(r.ol||s.length>380)){flush();items(r,isLead);return;}
+   if(isLead&&s.length<=260){out.push('<div class="s2lead'+SL2.kc(s)+'">'+SL2.rich(s)+'</div>');return;}
    if(r){flush();buf.push(s);flush();return;}
    buf.push(s);if(buf.join(' ').length>170||buf.length>=2)flush();
   });
@@ -4995,7 +5005,7 @@ var SL2={
 window.addEventListener('resize',function(){if(deck&&deck.mode==='learn'&&SL2.on(deck.tech)){clearTimeout(SL2._rt);SL2._rt=setTimeout(renderSlide,150);}});
 </script>
 <script>
-/* ===== SL2 — hình minh hoạ line-art bài KT-02 Cyclone (tự vẽ, chỉ dùng chữ/số có trong slide) ===== */
+/* ===== SL2 — hình minh hoạ line-art bài KT-02 Cyclone (kèm bộ công cụ vẽ SL2G dùng chung) (tự vẽ, chỉ dùng chữ/số có trong slide) ===== */
 (function(){
 var W=480,H=420;
 function e(s){return String(s);}
@@ -5275,6 +5285,189 @@ var M={
 };
 var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
 if(typeof SL2_ILL!=='undefined')SL2_ILL.k02=out;
+window.SL2G={W:W,H:H,T:T,TL:TL,R:R,P:P,C:C,A:A,AP:AP,N:N,svg:svg,cyc:cyc,spiral:spiral,dots:dots,card:card,cross:cross};
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-01 Quench (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined')return;
+var G=SL2G,H=G.H,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg,card=G.card,cross=G.cross;
+/* tháp quench: x trái, y đỉnh, rộng w, cao h */
+function tower(x,y,w,h,o){o=o||{};var s='',cx=x+w/2;
+ s+=R(x,y,w,h,'ln" style="fill:rgba(22,34,46,.75)',6);
+ s+=P('M'+(x+4)+','+(y+h-40)+' L'+(x+w-4)+','+(y+h-40),'lm');
+ s+=R(x+4,y+h-36,w-8,32,'fm" style="opacity:.35',3);
+ if(!o.nodem)s+=P('M'+(x+6)+','+(y+20)+' l10,-8 l10,8 l10,-8 l10,8 l10,-8 l10,8 l10,-8 l10,8 l10,-8 l10,8','ln');
+ var tiers=o.tiers||3;for(var i=0;i<tiers;i++){var yy=y+60+i*((h-120)/Math.max(1,tiers-1||1))*(tiers>1?1:0);
+  s+=P('M'+(x+8)+','+yy+' L'+(x+w-8)+','+yy,'la');
+  for(var k=0;k<4;k++){var nx=x+18+k*(w-36)/3;s+=P('M'+nx+','+yy+' l-9,18 M'+nx+','+yy+' l0,20 M'+nx+','+yy+' l9,18','lm');}}
+ return s;}
+var F={};
+F.open=function(){var s='';
+ s+=R(10,40,110,54,'br',10)+TL(65,62,['Khí nóng','400 °C'],'tr','middle',15,18);
+ s+=A(122,67,170,67,'lr','s2r');
+ s+=tower(176,18,74,150,{tiers:2});
+ s+=A(254,67,300,67,'la');
+ s+=R(304,40,166,54,'ba',10)+TL(387,62,['khí đã nguội →','cả chuỗi sau'],'ta','middle',14,18);
+ s+=T(213,190,'QUENCH','ta','middle',15);
+ var L=[['ƯỚT',['phun nước — đoạn','nhiệt, chủ lực']],['PHA LOÃNG',['trộn khí trời —','rẻ mà “to ra”']],['GIÁN TIẾP',['trao đổi nhiệt —','khi nhiệt là tiền']]];
+ L.forEach(function(l,i){var x=10+i*157;s+=R(x,210,146,96,i==0?'ba':'bx',10)+T(x+12,236,l[0],'ta',null,15)+TL(x+12,262,l[1],null,null,12,18);});
+ s+=T(10,336,'Vì sao phải nguội trước:','tb',null,14);
+ s+=TL(10,360,['Túi vải cháy ở 150–260 °C tùy vải · FRP biến dạng từ 80 °C','Quạt thường “kêu cứu” với khí 400 °C'],'tm',null,13,19);
+ return svg(s);};
+F.open_cap='Quench đổi nhiệt lấy quyền vào cửa cho cả chuỗi sau — ba họ quench học trong bài.';
+F.chain=function(){var s='',N6=[['NGUỒN','lò / xưởng'],['QUENCH','KT-01'],['CYCLONE','KT-02'],['VENTURI · VẢI','KT-03 …'],['QUẠT HÚT',''],['ỐNG KHÓI','']];
+ N6.forEach(function(n,i){var row=i<3?0:1,col=row?5-i:i,x=12+col*156,y=20+row*96;s+=R(x,y,132,58,i==1?'ba':'bx',10)+T(x+66,y+26,n[0],i==1?'ta':'tb','middle',14)+T(x+66,y+46,n[1],'tm','middle',12);
+  if(i<2)s+=A(x+134,y+29,x+154,y+29,'la');if(i==2)s+=AP('M'+(x+66)+','+(y+60)+' L'+(x+66)+','+(y+94),'la');if(i>2&&i<5)s+=A(x-2,y+29,x-22,y+29,'la');});
+ s+=R(10,186,460,4,'fm" style="opacity:.4',2);
+ s+=T(10,214,'Thể tích thực theo nhiệt (V tỷ lệ T tuyệt đối):','tb',null,14);
+ s+=T(10,244,'400 °C','tm',null,13)+R(70,232,400,16,'br',4);
+ s+=T(10,272,'75 °C','tm',null,13)+R(70,260,207,16,'ba',4)+T(286,273,'giảm gần một nửa','ta',null,13);
+ s+=TL(10,312,['① Quench đứng đầu: chuỗi sau thiết kế ở nhiệt SAU quench','② Quạt đứng cuối: chuỗi ÂM ÁP — rò là hút VÀO','③ Quy mọi dòng về Nm³ rồi mới nói kích thước'],null,null,14,26);
+ return svg(s);};
+F.chain_cap='Sơ đồ chuỗi khí chuẩn của chương — treo tường từ hôm nay.';
+F.adia=function(){var X0=56,X1=300,Y0=250,Y1=40,s='';
+ s+=P('M'+X0+','+Y1+' L'+X0+','+Y0+' L'+X1+','+Y0,'ln');
+ var d='';for(var i=0;i<=30;i++){var t=i/30,x=X0+t*(X1-X0)*0.42,y=Y0-(Y0-Y1)*Math.pow(t,2.2);d+=(i?' L':'M')+x.toFixed(1)+','+y.toFixed(1);}s+=P(d,'ln" style="stroke-width:2.4');
+ s+=T(X0+8,Y1-6,'đường bão hòa','tm',null,13);
+ var xs=X0+(X1-X0)*0.36,ys=Y0-(Y0-Y1)*Math.pow(0.857,2.2);
+ s+=AP('M'+(X1-10)+','+(Y0-18)+' L'+(xs+6)+','+(ys+4),'la');
+ s+=C(X1-10,Y0-18,6,'fr')+T(X1-10,Y0+22,'400 °C khô','tr','end',13);
+ s+=C(xs,ys,6,'fa')+TL(xs+14,ys-6,['70–85 °C','bão hòa 100%'],'ta',null,13,16);
+ s+=TL(X1-70,Y0-70,['đoạn nhiệt:','nhiệt ↔ ẩm'],'tm',null,13,16);
+ s+=T(12,Y1-8,'ẩm','tm',null,13);
+ s+=R(316,30,154,96,'ba',10)+TL(328,56,['Ẩn nhiệt','2.260 kJ/kg','nước bay hơi','rút nhiệt khỏi khí'],null,null,13,18);
+ s+=R(316,138,154,112,'bx',10)+TL(326,162,['20.000 Nm³/h,','400 → 75 °C:','bay hơi ~2,5–3','m³/h; phun ×2–3'],null,null,13,20);
+ s+=R(10,290,226,116,'ba',10)+TL(22,316,['“ƯỚT ĐẪM”','→ tuyến scrubber','khí ra bão hòa'],null,null,14,22).replace('<text','<text class="ta"');
+ s+=R(244,290,226,116,'bx',10)+TL(256,316,['“NGUỘI KHÔ”','→ tuyến túi vải','dừng TRÊN điểm sương','20–30 °C'],null,null,14,22);
+ return svg(s);};
+F.adia_cap='Hình định tính trên giản đồ không khí ẩm (Perry ch.12), không theo tỷ lệ. Một thiết bị, hai triết lý — chọn sai là chuỗi sau trả giá.';
+F.dew=function(){var s='',x=70,y0=30,y1=390;function py(t){return y1-(y1-y0)*t/200;}
+ s+=P('M'+x+','+y0+' L'+x+','+y1,'ln');[0,50,100,150,200].forEach(function(t){s+=P('M'+(x-6)+','+py(t)+' l12,0','ln')+T(x-12,py(t)+5,t+' °C','tm','end',12);});
+ s+=R(x+8,py(150),40,py(90)-py(150),'br',4)+TL(x+92,py(140),['DẢI TỬ THẦN','90–150 °C'],'tr',null,14,18);
+ s+=R(x+52,py(160),16,py(120)-py(160),'ba',3)+P('M'+(x+68)+','+py(160)+' l14,0','la')+T(x+86,py(166),'điểm sương acid 120–160 °C','ta',null,13);
+ s+=R(x+8,py(50),40,py(45)-py(50)+3,'fa',2)+T(x+56,py(47)+5,'sương nước ~45–50 °C','tm',null,13);
+ s+=R(x+8,py(75),40,py(70)-py(75)+3,'fm',2)+T(x+56,py(72)+5,'quench đẫm 70–75 °C','tm',null,13);
+ s+=R(300,30,170,40,'br',8)+T(385,55,'SO₃ + H₂O → H₂SO₄','tr','middle',14);
+ s+=TL(300,200,['① Giữ nóng TRÊN','điểm sương (>160 °C)','② Nhúng hẳn xuống','ƯỚT 70–75 °C','③ Không bao giờ','đứng giữa'],null,null,14,20);
+ return svg(s);};
+F.dew_cap='Bề mặt kim loại sống lâu ở 90–150 °C là bị khoét từ trong; dừng lò phải thổi khô.';
+F.ind=function(){var s='';
+ s+=R(60,60,220,120,'ln" style="fill:rgba(22,34,46,.75)',8);
+ for(var i=0;i<5;i++){var y=78+i*21;s+=P('M70,'+y+' L270,'+y,'la" style="stroke-width:3');}
+ s+=A(6,120,58,120,'lr','s2r')+T(6,108,'khí nóng','tr',null,13)+A(282,120,330,120,'ln','s2l')+TL(338,116,['khí nguội','khô'],'',null,13,16);
+ s+=AP('M120,226 L120,182','la')+T(128,222,'nước vào','ta',null,13)+AP('M220,58 L220,20','lr','s2r')+T(228,30,'nước nóng ra','tr',null,13);
+ s+=T(150,206,'ECONOMIZER — không trộn, không thêm ẩm','ta',null,12);
+ s+=T(10,262,'Ba câu quyết định:','tb',null,15);
+ ['Nhiệt bán được không?','Khí sạch đủ không?','Vật liệu chịu được điểm sương?'].forEach(function(q,i){var y=278+i*36;s+=R(10,y,300,28,'bx',6)+T(22,y+19,q,null,null,14)+C(330,y+14,11,'fa');});
+ s+=R(352,278,118,100,'ba',10)+TL(362,300,['Ba có:','gián tiếp trước,','quench ướt','phần còn lại'],null,null,13,19);
+ return svg(s);};
+F.ind_cap='Thu tiền trước, mở cửa sau — kiến trúc hai tầng của lò lớn.';
+F.tower=function(){var s='',x=60,y=50,w=100,h=280;s+=tower(x,y,w,h,{tiers:3});
+ s+=R(x+4,y+40,w-8,46,'br" style="opacity:.5',2);
+ s+=AP('M6,'+(y+60)+' L'+(x-2)+','+(y+60),'lr','s2r')+T(6,y+48,'400 °C','tr',null,13);
+ s+=AP('M'+(x+w/2)+','+(y-2)+' L'+(x+w/2)+','+(y-30)+' L'+(x+w+40)+','+(y-30),'la')+T(x+w/2+8,y-38,'75 °C','ta',null,13);
+ s+=AP('M'+(x+w)+','+(y+h-18)+' L'+(x+w+24)+','+(y+h-18)+' L'+(x+w+24)+','+(y+h+26),'ln','s2l')+T(x+w+34,y+h+22,'xả đáy','',null,12)+T(x+w+34,y+h+38,'→ NT-12','',null,12);
+ s+=N(x+w+14,y+16,7)+N(x+w+14,y+64,4)+N(x+w+14,y+150,3)+N(x-14,y+150,2)+N(x-14,y+h-20,5)+N(x+w/2,y+h+16,6,'fr');
+ var L=[['① cân nhiệt–nước','~2,8 m³/h bay hơi · phun 6–8 m³/h'],['② thân tháp','2–3,5 m/s · 1–2 s · D ~2,2–2,5 m'],['③ béc nhiều tầng','giọt mịn, tháo được khi chạy'],['④ vật liệu theo vùng','miệng: gạch chịu lửa · dưới: FRP'],['⑤ đáy','tuần hoàn, xả đáy, pH 6–8'],['⑥ LIÊN ĐỘNG chống cạn','mất nước → cắt nguồn nhiệt'],['⑦ tách giọt đỉnh',''],['⑧ đo','nhiệt vào/ra, nước, pH đáy']];
+ L.forEach(function(l,i){var yy=10+i*48;s+=T(214,yy+16,l[0],i==5?'tr':'ta',null,13)+(l[1]?T(214,yy+34,l[1],null,null,12):'');});
+ return svg(s);};
+F.tower_cap='Tháp phun trạm ví dụ 20.000 Nm³/h, 400→75 °C — sơ đồ minh họa, không thay bản vẽ thiết kế.';
+F.dil=function(){var s='';
+ s+=T(10,30,'Cùng 20.000 Nm³/h khói 400 °C → 75 °C:','tb',null,15);
+ s+=T(10,70,'Pha loãng','ta',null,14)+R(10,80,460,28,'br',6)+T(460,99,'~120.000 Nm³/h (×6)','tr','end',14);
+ s+=T(10,140,'Khói ban đầu','tm',null,14)+R(10,150,77,28,'bx',6)+T(96,169,'20.000','',null,14);
+ s+=TL(10,214,['Trộn ~5–6 phần khí trời cho 1 phần khói:','mọi thiết bị sau to gấp 6, quạt gấp 6.'],null,null,14,20);
+ s+=R(10,262,224,140,'ba',10)+TL(22,288,['CHỖ ĐỨNG THẬT','dòng nhỏ nhiệt vừa','(vài nghìn Nm³/h);','tinh chỉnh sau quench','chính'],null,null,13,20);
+ s+=R(246,262,224,140,'bx',10)+TL(258,288,['GIÁN TIẾP','thường mua economizer','theo lò; vai SVWS:','soát ĐIỂM SƯƠNG ra','bộ trao đổi'],null,null,13,20);
+ return svg(s);};
+F.dil_cap='“Rẻ” thành đắt nhất chuỗi chỉ sau một phép nhân.';
+F.apps=function(){var s='',L=[['1 · Lò hơi biomass–than','economizer + quench ướt'],['2 · Lò đốt rác–bùn','850–1.000 °C: nguội cực nhanh'],['3 · Hơi acid xi mạ–tẩy','chỉ bão hòa ẩm trước tháp'],['4 · Sấy nông sản–gỗ','bắt bụi thô, cảnh giới cháy'],['5 · Đúc–luyện nhỏ','“nguội khô” trước túi vải']];
+ L.forEach(function(l,i){var y=10+i*62;s+=R(10,y,460,54,i==0?'ba':'bx',10)+T(22,y+23,l[0],'ta',null,15)+T(22,y+44,l[1],null,null,13);});
+ s+=R(10,326,460,84,'br',10)+T(22,350,'BỘ TỨ ĐO KHÍ — trước mọi catalogue','tr',null,14)+TL(22,374,['lưu lượng (Nm³/h) · nhiệt · thành phần','(bụi/SO₂/acid/VOC) · nhịp (liên tục/mẻ)'],null,null,13,19);
+ return svg(s);};
+F.apps_cap='Jar test của chương khí là ống pitot và máy phân tích khói.';
+F.choose=function(){var s='',cols=['Ướt','Pha loãng','Gián tiếp'],rows=[['Thể tích sau',['GIẢM ~nửa','TĂNG ×4–6','giảm nhẹ']],['Thêm ẩm',['bão hòa','không','không']],['Thu hồi nhiệt',['không','không','có — tiền']],['Chỗ đứng',['tuyến ướt','dòng nhỏ,','lò lớn nhiệt']],['',['mặc định','tinh chỉnh','bán được']]];
+ cols.forEach(function(c,i){s+=R(130+i*114,10,106,36,i==0?'ba':'bx',8)+T(183+i*114,34,c,'ta','middle',15);});
+ rows.forEach(function(r,j){var y=58+j*58-(j==4?28:0);if(r[0])s+=T(12,y+26,r[0],'tb',null,14);r[1].forEach(function(v,i){var cls=(j==0&&i==1)?'tr':(j==0&&i==0)||(j==2&&i==2)?'ta':null;s+=T(183+i*114,y+26,v,cls,'middle',14);});if(r[0])s+=P('M10,'+(y+2)+' L470,'+(y+2),'lm');});
+ s+=R(10,330,460,74,'br',10)+TL(22,356,['Hàng THỂ TÍCH: biến bị quên nhiều nhất —','pha loãng “rẻ” là cái bẫy số một của chương.'],'tr',null,14,22);
+ return svg(s);};
+F.choose_cap='Trích 4 hàng của bảng quyết ba họ quench; bảng đầy đủ ở bên trái.';
+F.links=function(){var s='',cx=240,cy=170;
+ var L=[['NC-01','cửa ngõ',20,30],['NT-48','ẩn nhiệt 2.260',180,20],['NT-47','economizer',350,40],['NC-07','demister',20,150],['NT-12','trung hòa · nước xả',40,262],['NT-46→49','vật liệu theo vùng',340,250]];
+ L.forEach(function(l){var x=l[2],y=l[3];s+=P('M'+cx+','+cy+' L'+(x+55)+','+(y+22),'lm');});
+ L.forEach(function(l){var x=l[2],y=l[3];s+=R(x,y,118,44,'bx',8)+T(x+59,y+18,l[0],'tb','middle',13)+T(x+59,y+36,l[1],'tm','middle',11);});
+ s+=R(cx-60,cy-30,120,60,'ba',12)+T(cx,cy-4,'KT-01','ta','middle',16)+T(cx,cy+18,'Quench','','middle',13);
+ s+=R(10,340,460,64,'bx',10)+TL(22,364,['Nhìn xuôi: KT-02 nhận khí co một nửa,','KT-03 nhận khí bão hòa — KHÍ LÀ NƯỚC BIẾT CO GIÃN.'],null,null,13,22);
+ return svg(s);};
+F.links_cap='Học chương ba bằng cách dịch, không phải học lại từ đầu.';
+function list(items,title,hl){var s=title?T(10,26,title,'ta',null,15):'',y0=title?40:10,hh=Math.min(70,(400-y0)/items.length);
+ items.forEach(function(l,i){var y=y0+i*hh,red=hl&&hl.indexOf(i)>=0;s+=R(10,y,460,hh-8,red?'br':'bx',10)+N(34,y+(hh-8)/2,i+1,red?'fr':'fa')+T(58,y+(hh-8)/2-(l[1]?3:-5),l[0],red?'tr':'ta',null,14)+(l[1]?T(58,y+(hh-8)/2+15,l[1],null,null,12):'');});return s;}
+F.pre=function(){return svg(list([['LÓT – VẬT LIỆU','soi gạch miệng vào; FRP không phồng rộp'],['BÉC','tháo kiểm từng cái, phun thử nhìn hình nón'],['LIÊN ĐỘNG CHỐNG CẠN','thử THẬT khi khí chưa nóng'],['ĐO','cặp nhiệt vào/ra, lưu lượng nước, pH đáy'],['ĐƯỜNG XẢ ĐÁY','thông + trạm nước thải BIẾT dòng mới']],'Danh mục trước chạy',[2]));};
+F.pre_cap='Hàng rào số một thử trước khi có lửa thật.';
+F.comm=function(){var s='',L=['Khí nguội trước','30% tải','60% tải','100%: 75 ±5 °C'];
+ L.forEach(function(l,i){var x=10+i*116,y=200-i*44;s+=R(x,y,108,48,i==3?'ba':'bx',8)+T(x+54,y+29,l,i==3?'ta':'tb','middle',13);if(i<3)s+=A(x+110,y+18,x+116,y-14,'la');});
+ s+=T(10,30,'LEO TẢI NHIỆT — mỗi nấc ghi:','tb',null,14)+T(10,52,'cặp nhiệt vào–ra + nước tiêu thực','',null,13);
+ s+=R(10,270,226,134,'br',10)+TL(22,294,['THỬ SỰ CỐ','mất nước phun ở tải','THẤP có kiểm soát:','liên động cắt nhiệt','trong bao lâu?'],null,null,13,20).replace('<text','<text class="tr"');
+ s+=R(244,270,226,134,'ba',10)+TL(256,294,['THỬ DỪNG LÒ','phun duy trì →','nguội hẳn →','THỔI KHÔ'],null,null,14,22).replace('<text','<text class="ta"');
+ return svg(s);};
+F.comm_cap='Chốt vân tay: cặp nhiệt–tải, nước–tải, pH xả.';
+F.docs=function(){return svg(list([['VÂN TAY','nhiệt ra & nước theo tải + ảnh vùng vật liệu lúc mới'],['SỔ CA','nhiệt vào/ra, nước phun, pH đáy, xả đáy m³'],['SỔ BÉC','sơ đồ đánh số + lịch sử tháo rửa từng cái'],['SỔ VẬT LIỆU','soi lót gạch + FRP theo quý bằng ảnh so'],['HỒ SƠ LIÊN ĐỘNG','biên bản thử chống-cạn định kỳ']],'Bộ hồ sơ quench'));};
+F.docs_cap='Ăn mòn quench là ăn mòn ĐỊA HÌNH — album ảnh đọc được, đồng hồ đơn lẻ thì không.';
+F.day=function(){var s='',x=40,y=60,w=80,h=230;s+=tower(x,y,w,h,{tiers:2});
+ s+=C(x-14,y+30,9,'fr')+C(x+w/2,y-20,9,'fa')+C(x+w+16,y+150,9,'fa')+C(x+w+16,y+h-18,9,'fa');
+ s+=T(x-14,y+34,'1','tb','middle',11)+T(x+w/2,y-16,'1','tb','middle',11)+T(x+w+16,y+154,'2','tb','middle',11)+T(x+w+16,y+h-14,'3','tb','middle',11);
+ var L=[['CẶP NHIỆT VÀO–RA','so vân tay tải'],['NƯỚC PHUN','lưu lượng so tải'],['pH ĐÁY + nhịp xả','tụt nhanh: báo 2 người'],['NHÌN – NGHE','màn phun, tiếng giọt đập']];
+ L.forEach(function(l,i){var yy=20+i*84;s+=R(200,yy,270,72,i==0?'ba':'bx',10)+N(222,yy+26,i+1)+T(242,yy+31,l[0],'ta',null,14)+T(222,yy+56,l[1],null,null,13);});
+ s+=T(10,H-10,'Nhiệt ra là “NPF” của tháp quench','ta',null,14);
+ return svg(s);};
+F.day_cap='Chương khí sống theo lịch NHIÊN LIỆU như chương nước sống theo lịch mưa.';
+F.diag=function(){var s='',L=[['Nhiệt ra leo, cùng tải','lưới → béc → bơm','bx'],['Nhiệt ra dao động mạnh','điều khiển đuổi, tải lò xung','bx'],['VỆT NÓNG sau tháp','khí đi tắt — xử như sự cố','br'],['pH đáy tụt nhanh','S nhiên liệu tăng, kiềm hụt','bx'],['Giọt theo khí ra quạt','demister thủng, phun quá đẫm','bx']];
+ s+=T(14,24,'TRIỆU CHỨNG','tm',null,13)+T(250,24,'NGHI PHẠM / HÀNH ĐỘNG','tm',null,13);
+ L.forEach(function(l,i){var y=36+i*72;s+=R(10,y,226,62,l[2]=='br'?'br':'ba',10)+T(22,y+37,l[0],l[2]=='br'?'tr':'tb',null,14)+A(238,y+31,246,y+31,'la')+R(248,y,222,62,l[2],10)+T(260,y+37,l[1],l[2]=='br'?'tr':null,null,13);});
+ return svg(s);};
+F.diag_cap='Trích 5/7 dòng của bảng tra; vệt nóng là khí 400 °C đang đi lậu vé qua tháp.';
+F.maint=function(){var s='',L=[['BÉC','rửa luân phiên theo sổ'],['LƯỚI LỌC','theo chênh áp'],['BƠM TUẦN HOÀN','acid loãng: vật liệu đúng'],['LÓT GẠCH – FRP','soi quý bằng album'],['DEMISTER','rửa theo chênh áp'],['CẶP NHIỆT','hiệu chuẩn theo lịch'],['LIÊN ĐỘNG','thử quý có biên bản'],['QUY TRÌNH DỪNG','THỔI KHÔ là mục bảo trì']];
+ L.forEach(function(l,i){var x=10+(i%2)*236,y=10+Math.floor(i/2)*100;var red=i==6||i==7;s+=R(x,y,224,88,red?'br':'bx',10)+T(x+14,y+32,l[0],red?'tr':'ta',null,15)+T(x+14,y+60,l[1],null,null,13);});
+ return svg(s);};
+F.maint_cap='Nửa tuổi thọ tháp nằm ở những lần dừng tử tế.';
+F.heat=function(){var s='';
+ s+=R(10,60,300,44,'br',22)+T(160,88,'đường khí trước quench 200–400 °C+','tr','middle',13);
+ s+=P('M340,70 l40,-14 l0,28 z','ln')+P('M380,70 l40,0','lr" stroke-dasharray="4 4')+T(330,46,'nhiệt kế hồng ngoại','ta',null,13);
+ s+=R(10,130,180,60,'ba',8)+T(100,166,'⚠ BỀ MẶT NÓNG','ta','middle',16);
+ s+=TL(206,152,['Khí nóng vô hình hơn hơi:','ống trông “nguội” vì không xì'],'tm',null,13,18);
+ s+=R(10,212,460,54,'bx',10)+TL(22,234,['Ống sau tháp 70–80 °C vẫn bỏng chạm —','bảo ôn vùng người với'],'',null,13,18);
+ s+=T(10,300,'Cửa thăm vùng nóng: mở theo quy trình nguội','tb',null,14);
+ ['XẢ ÁP','NGUỘI','ĐO','can thiệp'].forEach(function(t,i){var x=10+i*118;s+=R(x,320,104,48,i==3?'bx':'ba',10)+T(x+52,350,t,i==3?'tb':'ta','middle',15);if(i<3)s+=A(x+106,344,x+116,344,'la');});
+ return svg(s);};
+F.heat_cap='Chất lưu đổi, nghi thức không đổi.';
+F.gas=function(){var s='',x=40,y=60,w=80,h=200;s+=tower(x,y,w,h,{tiers:2});
+ s+=R(x+w+30,y+80,12,70,'fa')+P('M'+(x+w)+','+(y+115)+' L'+(x+w+30)+','+(y+115)+' M'+(x+w+42)+','+(y+115)+' L'+(x+w+80)+','+(y+115),'ln')+T(x+w+36,y+70,'BỊT MÙ','ta','middle',14);
+ s+=C(x+w+60,y+20,14,'ln')+P('M'+(x+w+46)+','+(y+20)+' L'+(x+w+74)+','+(y+20),'ln')+cross(x+w+60,y+20,18)+T(x+w+84,y+16,'van đơn —','tr',null,13)+T(x+w+84,y+34,'không tin','tr',null,13);
+ s+=R(270,200,200,64,'bx',10)+TL(282,224,['ĐO KHÍ trước/trong:','4 khí + SO₂, CO'],null,null,13,20);
+ s+=R(10,290,226,116,'ba',10)+TL(22,314,['ÂM ÁP','rò hút VÀO —','ưu thế an toàn'],null,null,13,22).replace('<text','<text class="ta"');
+ s+=R(244,290,226,116,'br',10)+TL(256,314,['DƯƠNG ÁP cục bộ','(sau quạt đẩy)','= điểm rò RA'],null,null,13,22).replace('<text','<text class="tr"');
+ s+=TL(290,110,['Tháp NGỪNG vẫn nối','lò/ống khói sống:','CÔ LẬP VẬT LÝ','trước khi người vào'],'tm',null,13,18);
+ return svg(s);};
+F.gas_cap='Bịt mù là LOTO của đường ống khí — bản đồ áp của chuỗi là bản đồ rủi ro rò.';
+F.lock=function(){var s='';
+ s+=R(10,10,460,50,'br',10)+T(240,42,'Mất phun 60 giây với khí 400 °C','tr','middle',16);
+ var L=[['Lưu lượng kế nước phun','báo sớm'],['Công tắc dòng chảy độc lập','cắt nhiên liệu / đóng van gió nóng'],['Nhiệt RA tháp','nhiệt vọt là cắt khẩn']];
+ L.forEach(function(l,i){var y=84+i*86;s+=R(10+i*20,y,440-i*20,72,i==2?'br':'ba',10)+N(36+i*20,y+36,i+1,i==2?'fr':'fa')+T(60+i*20,y+30,'TẦNG '+(i+1)+' · '+l[0],i==2?'tr':'ta',null,14)+T(60+i*20,y+54,l[1],null,null,13);});
+ s+=TL(10,362,['3 cảm biến ĐỘC LẬP — không chung một ống trích','Thử định kỳ có biên bản: hàng rào không thử là giả định'],null,null,13,22);
+ return svg(s);};
+F.lock_cap='Chống cạn — đồng hồ sinh tử thứ năm của giáo trình, sau PDT, ORP, CT và liều.';
+F.title=function(){var s='',x=180,y=60,w=120,h=290;s+=tower(x,y,w,h,{tiers:3});
+ s+=AP('M30,'+(y+60)+' L'+(x-2)+','+(y+60),'lr','s2r')+T(30,y+48,'Khí 400 °C','tr',null,15);
+ s+=AP('M'+(x+w/2)+','+(y-2)+' L'+(x+w/2)+','+(y-30)+' L'+(x+w+120)+','+(y-30),'la')+T(x+w+10,y-38,'75 °C bão hòa','ta',null,15);
+ s+=T(x+w+16,y+120,'béc phun','tm',null,14)+T(x+w+16,y+h-16,'bể đáy','tm',null,14);
+ return svg(s);};
+F.title_cap='Quench ướt: phun nước, khí đổi nhiệt lấy ẩm.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','Quench — "người mở cửa" của mọi dây chuyền khí nóng':'open','Vị trí chuỗi':'chain','Làm nguội đoạn nhiệt — nhiệt đổi lấy ẩm':'adia','Điểm sương axit — ranh giới ăn mòn':'dew','Trao đổi nhiệt gián tiếp — khi nhiệt là tiền':'ind','Thiết kế tháp quench ướt':'tower','Pha loãng và gián tiếp — khung nhanh':'dil','Ứng dụng SVWS gặp':'apps','Chọn họ nào — bảng tư duy':'choose','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử có tải nhiệt':'comm','Hồ sơ':'docs','Theo dõi hằng ngày':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Nhiệt và hơi':'heat','Khí và không gian':'gas','Liên động là thiết bị an toàn':'lock'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k01=out;
 })();
 </script>
 </body>
