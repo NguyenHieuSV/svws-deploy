@@ -105,7 +105,8 @@ const $=id=>document.getElementById(id);
 const h=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let API=location.origin,TOKEN=null;
 try{API=(localStorage.getItem("svws_api")||location.origin).replace(/\/$/,"");TOKEN=localStorage.getItem("svws_token");}catch(e){}
-const S={login:!TOKEN,view:"login",dk:null,err:"",me:null,tab:"viec",off:0,nv:[],ds:null,f:{},thumbs:{},pick:null,q:[],qLoi:[],offline:false};
+const S={login:!TOKEN,view:"login",dk:null,err:"",me:null,tab:"viec",off:0,nv:[],ds:null,f:{},thumbs:{},pick:null,q:[],qLoi:[],offline:false,daNhan:[]};
+try{S.daNhan=JSON.parse(localStorage.getItem("cc_da_nhan")||"[]")||[];}catch(e){S.daNhan=[];}
 const pad=n=>String(n).padStart(2,"0");
 const nowSv=()=>Date.now()+S.off;
 const vnParts=ms=>{const d=new Date(ms+7*3600e3);return{y:d.getUTCFullYear(),m:pad(d.getUTCMonth()+1),d:pad(d.getUTCDate()),H:pad(d.getUTCHours()),M:pad(d.getUTCMinutes()),s:pad(d.getUTCSeconds())}};
@@ -122,7 +123,7 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();CAI=e;try{render()
 addEventListener("appinstalled",()=>{CAI=null;toast("Đã cài app Chấm công SV — mở bằng biểu tượng trên màn hình");try{render()}catch(x){}});
 if("serviceWorker" in navigator){navigator.serviceWorker.register("/cham-cong-sw.js",{scope:"/cham-cong"}).catch(()=>{});}
 
-let tt;function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000);}
+let tt;function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,6000);}
 function busy(m){$("busy").hidden=!m;if(m)$("busyMsg").textContent=m;}
 $("lbX").onclick=()=>$("lb").hidden=true;
 
@@ -134,7 +135,7 @@ async function api(path,o={}){
   if(!r.ok){let m="";try{const j=await r.json();m=typeof j.detail==="string"?j.detail:"";}catch(e){}const x=new Error(m||("Lỗi máy chủ ("+r.status+")"));x.status=r.status;throw x;}
   return r;
 }
-function logout(){try{localStorage.removeItem("cc_me")}catch(e){}TOKEN=null;S.tabChon=false;S.tab="viec";try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
+function logout(){try{localStorage.removeItem("cc_me");localStorage.removeItem("cc_da_nhan")}catch(e){}S.daNhan=[];TOKEN=null;S.tabChon=false;S.tab="viec";try{localStorage.removeItem("svws_token")}catch(e){}S.login=true;S.me=null;render();}
 
 /* ---- đồng hồ theo máy chủ ---- */
 async function syncClock(){try{const t0=Date.now();const r=await fetch(API+"/cham-cong-anh/gio",{cache:"no-store"});const j=await r.json();const t1=Date.now();S.off=j.epoch_ms+(t1-t0)/2-t1;$("clkSrc").textContent="giờ máy chủ";}catch(e){$("clkSrc").textContent="chưa đồng bộ";}}
@@ -235,7 +236,7 @@ function viewHuongDan(chuaDangNhap){
     <li>Chấm công / tăng ca <b>không đăng ký tay</b> nữa (kể cả ở app SVWS chính) — chỉ <b>nghỉ phép</b> là tự đăng ký, ở tab <b>Nghỉ phép</b> của app này hoặc app chính.</li></ul>`)}
   ${muc("8. Gặp lỗi thì làm gì",`<ul>
     <li><b>🚨 Báo động:</b> ảnh chờ gửi được 20 phút (còn 10 phút) mà vẫn chưa gửi được thì điện thoại <b>rung, kêu, hiện khung đỏ</b> — ra chỗ có sóng / bật wifi ngay. Quá giờ dự kiến xong 30 phút chưa chụp kết thúc: app báo khi đang mở, và máy chủ nhắn Chat riêng cho anh/chị. Lưu ý: khi đã <b>tắt app</b> mà máy mất sóng thì điện thoại không tự báo được — nên để app mở khi đang chờ gửi ảnh.</li>
-    <li><b>Mất sóng / "Không kết nối được máy chủ"</b>: không cần chụp lại — ảnh đã lưu trong máy (khung <b>⏳ ảnh chờ gửi</b>), có sóng app tự gửi, giờ tính theo <b>lúc chụp</b>. Phải có sóng lại trong <b>30 phút</b>; quá thì app báo, chụp lại ảnh mới. Đừng bấm Thoát khi còn ảnh chờ gửi.</li>
+    <li><b>Mất sóng / "Không kết nối được máy chủ"</b>: không cần chụp lại — ảnh đã lưu trong máy (khung <b>⏳ ảnh chờ gửi</b>), có sóng app tự gửi, giờ tính theo <b>lúc chụp</b>. Phải có sóng lại trong <b>30 phút</b>; quá thì app báo, chụp lại ảnh mới. Đừng bấm Thoát khi còn ảnh chờ gửi. Ảnh chờ gửi được gửi xong, app hiện <b>khung xanh «✅ Đã nhận ảnh…»</b> (giờ chụp, giờ máy chủ nhận, giờ ghi nhận) và rung ngắn — khung giữ nguyên tới khi bấm <b>Đã biết</b>.</li>
     <li><b>"Ảnh chụp cách đây … phút"</b>: ảnh cũ, bấm chụp lại ảnh mới.</li>
     <li><b>"Bạn đang làm … — chụp KẾT THÚC việc đó trước"</b>: kết thúc việc đang làm ở khung ĐANG LÀM.</li>
     <li><b>"Tài khoản chưa gắn hồ sơ nhân viên"</b>: báo quản lý gắn hồ sơ.</li>
@@ -593,7 +594,8 @@ async function guiCho(chuDong){
             if(r.ot_khong_dk_phut)S.qLoi.push("⚠ «"+r.ten_cong_viec+"»: làm ngoài giờ "+dur(r.ot_khong_dk_phut)+" mà không đăng ký tăng ca — phần này không tính tăng ca (giờ làm chính). Vui lòng giải trình ở mục «⚠ Cần giải trình» bên dưới.");}
           catch(err){if(err.status!==409||!/đã kết thúc/.test(err.message))throw err;tb="Phiên đã ghi KẾT THÚC trước đó";}}
         S.q.shift();await hcDel(e.k);gui++;
-      }catch(err){if(err.mang){mang=true;break;}await boCho(e,`${nhanLoai(e)} «${e.ten}»: ${err.message}`);}
+        if(e.cho||Date.now()-e.chup>60e3)baoDaNhan(e,r);              // ảnh chờ gửi (mất sóng) → báo ✅ đã nhận, giữ tới khi bấm Đã biết
+      }catch(err){if(err.mang){mang=true;for(const x of S.q)if(!x.cho){x.cho=1;await hcPut(x);}break;}await boCho(e,`${nhanLoai(e)} «${e.ten}»: ${err.message}`);}
     }
   }finally{dangGui=false;busy("");}
   if(gui){await loadMe();if(tb)toast(tb);}else if(chuDong||S.qLoi.length!==loi0||S.q.length!==q0)render();   // tự gửi nền không đổi gì → không vẽ lại (giữ chữ đang gõ)
@@ -632,8 +634,24 @@ function kiemBaoDong(){
 }
 setInterval(kiemBaoDong,5000);setTimeout(kiemBaoDong,2500);
 
+/* ---- ✅ BÁO ĐÃ NHẬN ẢNH (anh Hiếu 09/12/2026): ảnh chờ gửi (mất sóng) được app tự gửi thành công → khung XANH giữ nguyên
+   tới khi bấm «Đã biết» (lưu cả khi tải lại app) + rung ngắn + thông báo hệ thống nếu đã bật và app đang chạy nền. ---- */
+function baoDaNhan(e,r){
+  const p=vnParts(nowSv()),bd=e.loai!=="kt",tc=!!(e.tc||(r&&r.la_tang_ca));
+  const m=`✅ Đã nhận ảnh ${bd?(tc?"BẮT ĐẦU TĂNG CA":"BẮT ĐẦU"):(tc?"KẾT QUẢ TĂNG CA":"KẾT THÚC")} «${e.ten}» — chụp lúc ${gioMay(e.chup)}, máy chủ nhận lúc ${p.H}:${p.M}`
+    +(r?(bd?` · giờ ghi nhận ${gio(r.bat_dau_luc)}`:(r.ket_thuc_luc?` · giờ ghi nhận ${gio(r.ket_thuc_luc)}`:"")):"");
+  S.daNhan.push({m,k:e.k});S.daNhan=S.daNhan.slice(-10);try{localStorage.setItem("cc_da_nhan",JSON.stringify(S.daNhan));}catch(x){}
+  try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(x){}
+  try{if(document.hidden&&window.Notification&&Notification.permission==="granted"&&navigator.serviceWorker)
+    navigator.serviceWorker.ready.then(g=>g.showNotification("Chấm công SV",{body:m,icon:"/cham-cong/icon-192.png",tag:"cc-da-nhan-"+e.k}));}catch(x){}
+}
+function viewDaNhan(){
+  if(!S.daNhan.length)return "";
+  return `<div class="panel" style="border:2px solid #1a8f4a;background:#effaf3">${S.daNhan.map(x=>`<div style="font-size:15px;font-weight:600;color:#14703a;margin:0 0 6px">${h(x.m)}</div>`).join("")}
+    <button class="btn sm" style="background:#1a8f4a;color:#fff" data-act="daNhanX">Đã biết</button></div>`;
+}
 function viewCho(){
-  if(!S.q.length&&!S.qLoi.length&&!S.offline&&!S.baoDong)return "";
+  if(!S.q.length&&!S.qLoi.length&&!S.offline&&!S.baoDong)return viewDaNhan();
   let s=`<div class="panel" style="border:2px solid ${S.baoDong?"var(--red)":"var(--warn)"}">`;
   if(S.baoDong)s+=`<div class="err" style="font-size:16px;font-weight:700;margin:0 0 8px;animation:nhay 1s step-end infinite">🚨 ${h(S.baoDong)}</div>
     <button class="btn gh sm" data-act="baoDongX" style="margin-bottom:8px">Đã biết</button>`;
@@ -644,7 +662,7 @@ function viewCho(){
     <button class="btn big" data-act="guiCho" style="margin-top:8px">Gửi ngay</button>
     ${window.Notification&&Notification.permission==="default"?`<button class="btn gh sm" data-act="batTB" style="margin-top:6px">🔔 Bật thông báo khi app chạy nền</button>`:""}`;
   if(S.qLoi.length)s+=S.qLoi.map(m=>`<div class="err" style="margin-top:8px">${h(m)}</div>`).join("")+`<button class="btn gh sm" data-act="qLoiX" style="margin-top:6px">Đã hiểu</button>`;
-  return s+`</div>`;
+  return viewDaNhan()+s+`</div>`;
 }
 
 /* ---- sự kiện ---- */
@@ -657,6 +675,7 @@ document.addEventListener("click",async e=>{
   if(a==="out"){e.preventDefault();if(S.q.length){toast("Còn "+S.q.length+" ảnh chờ gửi — đợi có sóng gửi xong rồi mới Thoát");return;}logout();}
   else if(a==="guiCho")guiCho(true);
   else if(a==="qLoiX"){S.qLoi=[];render();}
+  else if(a==="daNhanX"){S.daNhan=[];try{localStorage.removeItem("cc_da_nhan");}catch(x){}render();}
   else if(a==="baoDongX"){S.baoDong=null;try{navigator.vibrate&&navigator.vibrate(0);}catch(x){}render();}
   else if(a==="batTB"){try{await Notification.requestPermission();}catch(x){}render();}
   else if(a==="cap"){const k=t.dataset.k,id=t.dataset.id;let kh=null,pt=null,tdg="";
