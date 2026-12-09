@@ -4789,7 +4789,8 @@ goHome();
 #deckWrap.sl2 #deckNav button{font-size:16px;padding:10px 34px}
 #deckWrap.sl2 #deckPg{font-size:14px!important}
 .s2Body{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:3vw;padding:2.6vh 4vw 1.6vh;font-size:clamp(17px,1.05vw + 6px,26px);line-height:1.5;color:#1c2b3a}
-.s2Body.nofig{grid-template-columns:minmax(0,1fr)}
+.s2Body.nofig{grid-template-columns:minmax(0,1fr)}.s2Body.nofig .s2txt{max-width:46em}
+
 .s2txt{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:.55em}
 .s2txt.scroll{overflow-y:auto}
 .s2lead{font-size:1.1em;font-weight:600;color:var(--navy);border-left:6px solid var(--acc);padding:.1em 0 .1em .7em;line-height:1.45}
@@ -4852,7 +4853,7 @@ body[data-dm=kt] .s2fig{--figA:#F2A65A}body[data-dm=nt] .s2fig{--figA:#5FD39A}bo
 /* ===== SL2 — dựng lại slide: KHÔNG đổi chữ nào của nội dung, chỉ chia khối – xuống dòng – thêm hình =====
    Bật cho các bài trong SL2_PILOT; duyệt xong đổi thành SL2_ALL=true để áp cho cả 95 bài. */
 var SL2_PILOT=['k02'];
-var SL2_ALL=false;
+var SL2_ALL=true;
 var SL2_ILL={}; /* hình minh hoạ: SL2_ILL[tech.id][tiêu đề slide] = {svg, cap} */
 var SL2={
  TEXT:{title:1,intro:1,theory:1,design:1,apply:1,comm:1,operation:1,safety:1},
