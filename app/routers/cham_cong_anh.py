@@ -376,6 +376,59 @@ def xoa_viec_tu_nhap(gv_id: int, db: Session = Depends(get_db), nd: NguoiDung = 
     return {"ok": True}
 
 
+def _danh_dau_xong(db: Session, g: GiaoViec, nv: NhanVien, nd: NguoiDung, bg=None, nguon: str = "nut") -> dict:
+    """✔ Đánh dấu việc XONG HẲN (anh Hiếu 09/12/2026 — NV chụp nhiều đoạn xong mà việc vẫn nằm trong «Việc của tôi»):
+    tiến độ 100% + hoan_thanh_luc → ẩn khỏi danh sách (lịch sử vẫn giữ). Việc người khác giao → nhắn người giao như khi
+    báo cáo ngày đạt 100% (tien_do_service.thong_bao_hoan_thanh). Gọi trước db.commit()."""
+    from decimal import Decimal
+    luc = gio_hien_tai().replace(microsecond=0)
+    if g.hoan_thanh_luc is not None:
+        return {"da_xong": True, "moi": False}
+    g.tien_do, g.hoan_thanh_luc = Decimal("100"), luc
+    ghi_audit(db, nd.id, "SUA", "giao_viec", g.id, cu={"hoan_thanh_luc": None},
+              moi={"tien_do": 100, "hoan_thanh_luc": str(luc), "nguon": f"cham_cong_anh:{nguon}"})
+    if g.nguoi_giao and g.nguoi_giao != nd.id:                 # việc được giao → báo người giao
+        from ..tien_do_service import thong_bao_hoan_thanh
+        if bg is not None:
+            bg.add_task(_bao_xong_nen, g.id, nv.id, luc.date())
+        else:
+            try:
+                thong_bao_hoan_thanh(db, g, nv, luc.date())
+            except Exception as e:                            # noqa: BLE001
+                print(f"[CHAM_CONG_ANH] Báo hoàn thành lỗi: {type(e).__name__}: {e}")
+    return {"da_xong": True, "moi": True}
+
+
+def _bao_xong_nen(gv_id: int, nv_id: int, ngay) -> None:
+    """Nhắn người giao việc ở nền (sau khi đã commit) — phiên DB riêng, nuốt lỗi."""
+    from ..database import SessionLocal
+    from ..tien_do_service import thong_bao_hoan_thanh
+    db = SessionLocal()
+    try:
+        g, nv = db.get(GiaoViec, gv_id), db.get(NhanVien, nv_id)
+        if g is not None and nv is not None:
+            thong_bao_hoan_thanh(db, g, nv, ngay)
+    except Exception as e:                                    # noqa: BLE001
+        print(f"[CHAM_CONG_ANH] Báo hoàn thành lỗi: {type(e).__name__}: {e}")
+    finally:
+        db.close()
+
+
+@router.post("/viec/{gv_id}/xong")
+def xong_viec(gv_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
+              nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
+    """NV bấm «✔ Xong việc» → việc ẩn khỏi «Việc của tôi». Đang có phiên mở của việc này → phải chụp KẾT THÚC trước."""
+    nv = _nv_bat_buoc(db, nd)
+    g = db.get(GiaoViec, gv_id)
+    if g is None or g.nhan_vien_id != nv.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy việc của bạn")
+    if db.query(ChamCongAnh.id).filter(ChamCongAnh.giao_viec_id == g.id, ChamCongAnh.ket_thuc_luc.is_(None)).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Việc đang làm dở — chụp ảnh KẾT THÚC trước rồi mới bấm Xong việc")
+    kq = _danh_dau_xong(db, g, nv, nd, bg, "nut")
+    db.commit()
+    return {"id": g.id, "ten_cong_viec": g.ten_cong_viec, **kq}
+
+
 @router.post("/bat-dau", status_code=201)
 async def bat_dau(giao_viec_id: int = Form(...), anh: UploadFile = File(...),
                   tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
@@ -431,9 +484,11 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
                    tuoi_anh: str | None = Form(None), vi_do: str | None = Form(None), kinh_do: str | None = Form(None),
                    sai_so: str | None = Form(None), ghi_chu: str | None = Form(None),
                    phan_tram: str | None = Form(None), tu_danh_gia: str | None = Form(None),
+                   xong_viec: str | None = Form(None),
                    bg: BackgroundTasks = None,
                    db: Session = Depends(get_db), nd: NguoiDung = Depends(lay_nguoi_dung_hien_tai)):
     nhan = gio_hien_tai().replace(microsecond=0)
+    xong_viec = xong_viec if isinstance(xong_viec, str) else None      # gọi thẳng hàm (test) → mặc định Form()
     nv = _nv_bat_buoc(db, nd)
     r = db.get(ChamCongAnh, cc_id)
     if r is None or r.nhan_vien_id != nv.id:
@@ -460,6 +515,11 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
                                                              **({"may_chu_nhan": str(nhan)} if nhan != luc else {})})
     kq_ot: dict = {}
     bo_qua = _noi_app_chinh(db, nv.id, cong.cac_ngay_cua(r), ket_qua=kq_ot)
+    xong = None
+    if (xong_viec or "").strip().lower() in ("1", "true", "co", "on"):  # ✔ NV tích «việc này đã xong hẳn»
+        g = db.get(GiaoViec, r.giao_viec_id)
+        if g is not None and g.nhan_vien_id == nv.id:
+            xong = _danh_dau_xong(db, g, nv, nd, bg, "ket_thuc")
     db.commit()
     _hen_dong_bo(bg)
     tham_so = (nv.ho_ten, kq_ot.get("moi", []), r.ten_cong_viec, r.phan_tram, r.muc_tieu)
@@ -474,6 +534,7 @@ async def ket_thuc(cc_id: int, anh: UploadFile = File(...),
               _tc_map(db, [r]))
     out["canh_bao_cong"] = bo_qua
     out["chat_tang_ca"] = chat
+    out["xong_viec"] = bool(xong)
     # ⚠ làm ngoài giờ dự kiến đã khai → không tính tăng ca + nhắn RIÊNG NV yêu cầu báo cáo / giải trình (mỗi phiên nhắn 1 lần)
     if out["ot_khong_dk_phut"] and not r.nhac_giai_trinh_luc:
         r.nhac_giai_trinh_luc = gio_hien_tai().replace(microsecond=0)
