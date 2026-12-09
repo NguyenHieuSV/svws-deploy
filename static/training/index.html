@@ -4350,16 +4350,17 @@ function buildSlides(t,dm){
 /* ---- deck rendering ---- */
 function openDeck(id){
   const {dm,t}=findTech(id);
-  deck={tech:t,dm,slides:buildSlides(t,dm),idx:0,mode:'learn'};document.body.dataset.dm=dm.id;
+  deck={tech:t,dm,slides:buildSlides(t,dm),idx:0,mode:'learn'};document.body.dataset.dm=dm.id;if(typeof SL2!=='undefined')SL2.open(t);
   $('deckWrap').style.display='flex';document.body.style.overflow='hidden';
   $('deckTitle').innerHTML='<b>'+t.code+'</b> · '+t.name+' &nbsp;·&nbsp; '+dm.icon+' '+dm.name;
   renderSlide();
 }
-function closeDeck(){deck=null;document.body.removeAttribute('data-dm');$('deckWrap').style.display='none';document.body.style.overflow='';goHome();}
+function closeDeck(){deck=null;$('deckWrap').classList.remove('sl2');document.body.removeAttribute('data-dm');$('deckWrap').style.display='none';document.body.style.overflow='';goHome();}
 function nav(d){
   if(!deck)return;
   if(deck.mode==='test'){navTest(d);return;}
   if(deck.mode==='review'){navReview(d);return;}
+  if(typeof SL2!=='undefined'&&SL2.on(deck.tech)){SL2.nav(d);return;}
   const n=deck.idx+d;
   if(n<0||n>=deck.slides.length)return;
   deck.idx=n;renderSlide();
@@ -4377,12 +4378,15 @@ function renderSlide(){
   if(s.sec==='refs') inner=refsHTML(t);
   if(s.sec==='anim') inner=((typeof cineHas==='function'&&cineHas(t.id))?'<div style="text-align:center;margin-bottom:8px"><button class="bigBtn" onclick="openCine(\''+t.id+'\')">🎬 Xem clip thuyết minh — Tiếng Việt / English</button></div>':'')+ANIM[t.anim||t.id]()+'<p style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:4px">Sơ đồ nguyên lý động — minh họa huấn luyện, không thay thế bản vẽ thiết kế.</p>';
   if(s.sec==='testgate') inner='<p style="font-size:16px;line-height:1.8">Bạn sẽ làm <b>'+t.quiz.length+' câu trắc nghiệm</b> về công nghệ này.</p><ul style="line-height:2"><li>Thứ tự câu hỏi và đáp án được xáo trộn mỗi lần làm.</li><li>Mỗi màn hình một câu — chọn đáp án rồi bấm "Câu tiếp".</li><li>Kết quả: ≥ 80% ĐẠT · 60–79% CẦN ÔN · &lt; 60% CHƯA ĐẠT.</li><li>Giải thích đáp án chỉ hiển thị SAU khi nộp bài.</li></ul><div style="margin-top:16px"><input class="nameInp" id="tName" placeholder="Họ tên học viên (bắt buộc)" value="'+(localStorage.getItem('svws_trainee')||'')+'"> <button class="bigBtn" onclick="startTest()">▶ Bắt đầu làm bài</button></div>';
-  $('slideArea').innerHTML=slideShell(s.label,s.title,inner,'',(deck.idx+1)+' / '+deck.slides.length);
+  const sl2=typeof SL2!=='undefined'&&SL2.on(t);
+  if(sl2&&SL2.isText(s))SL2.render(s,t);
+  else $('slideArea').innerHTML=slideShell(s.label,s.title,inner,'',(deck.idx+1)+' / '+deck.slides.length);
   if(s.sec==='calc') bindCalc(t);
   $('btnPrev').disabled=deck.idx===0;
   $('btnNext').disabled=deck.idx===deck.slides.length-1;
   $('deckPg').textContent=(deck.idx+1)+' / '+deck.slides.length;
   $('pfill').style.width=(100*(deck.idx+1)/deck.slides.length)+'%';if(typeof hiNum==='function')hiNum($('slideArea'));
+  if(sl2)SL2.after();
 }
 
 /* ---- refs slide ---- */
@@ -4766,6 +4770,511 @@ goHome();
 })();
 
 
+</script>
+<style id="sl2css">
+/* ===== SL2 — giao diện slide mới: full màn hình · chữ lớn · hình minh hoạ · chia chủ đề ===== */
+#deckWrap.sl2{background:#0b2545}
+#deckWrap.sl2 #deckTop{padding:6px 18px;font-size:14px}
+#deckWrap.sl2 #deckTop .s2fs{margin-left:auto}
+#deckWrap.sl2 #deckTop .s2fs+button{margin-left:8px}
+#deckWrap.sl2 #slideArea{padding:0;align-items:stretch}
+#deckWrap.sl2 .slide{width:100%;height:100%;border-radius:0;box-shadow:none}
+#deckWrap.sl2 .slHead{padding:clamp(10px,1.6vh,18px) 4vw;display:flex;align-items:center;gap:18px}
+#deckWrap.sl2 .slHead .chip{font-size:clamp(11px,.85vw,14px);padding:3px 12px;margin:0;flex-shrink:0}
+#deckWrap.sl2 .slHead h2{font-size:clamp(22px,2.3vw,40px);font-weight:700;line-height:1.2}
+#deckWrap.sl2 .slHead h2 small{font-size:.55em;font-weight:500;opacity:.75;margin-left:10px}
+#deckWrap.sl2 .slBody{font-size:clamp(16px,1.05vw + 5px,24px);padding:2.4vh 4vw}
+#deckWrap.sl2 .slFoot{padding:6px 4vw;font-size:12px}
+#deckWrap.sl2 #deckNav{padding:6px 0 10px}
+#deckWrap.sl2 #deckNav button{font-size:16px;padding:10px 34px}
+#deckWrap.sl2 #deckPg{font-size:14px!important}
+.s2Body{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:3vw;padding:2.6vh 4vw 1.6vh;font-size:clamp(17px,1.05vw + 6px,26px);line-height:1.5;color:#1c2b3a}
+.s2Body.nofig{grid-template-columns:minmax(0,1fr)}
+.s2txt{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:.55em}
+.s2txt.scroll{overflow-y:auto}
+.s2lead{font-size:1.1em;font-weight:600;color:var(--navy);border-left:6px solid var(--acc);padding:.1em 0 .1em .7em;line-height:1.45}
+.s2p{margin:0}
+.s2t{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2em .7em;align-items:start;padding:.45em .7em;border-radius:12px;background:#f5f8fc;border:1px solid #e3eaf3}
+.s2k{display:inline-block;background:var(--acc);color:#fff;font-weight:800;font-size:.72em;letter-spacing:.04em;padding:.28em .7em;border-radius:8px;margin-top:.2em;white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis}
+.s2k.wrap{white-space:normal}
+.s2tx>ul,.s2tx>ol,.s2p>ul{margin:.25em 0 0 0;padding:0;list-style:none}
+.s2ul>li{position:relative;padding-left:1.1em;margin:.18em 0}
+.s2ul>li:before{content:"";position:absolute;left:.15em;top:.62em;width:.45em;height:.45em;border-radius:2px;background:var(--acc)}
+.s2ol{counter-reset:s2;list-style:none;padding:0;margin:.3em 0 0}
+.s2ol>li{counter-increment:s2;position:relative;padding-left:2em;margin:.3em 0}
+.s2ol>li:before{content:counter(s2);position:absolute;left:0;top:.1em;width:1.45em;height:1.45em;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:.85em;display:flex;align-items:center;justify-content:center}
+.s2Body .kc{margin:0;position:relative}
+#deckWrap.sl2 .slBody p,#deckWrap.sl2 .slBody li,#deckWrap.sl2 .slBody ul{font-size:inherit!important}
+#deckWrap.sl2 .refList li{line-height:1.55}#deckWrap.sl2 .refNote{font-size:.8em}
+.s2t.kc{padding-left:.7em}.s2t.kc:before{display:none}
+.s2t.kc-warn{background:#FCEBEB;border-color:#f2c9c9}.s2t.kc-exp{background:#FAEEDA;border-color:#efd9b2}.s2t.kc-idea{background:#E1F5EE;border-color:#bfe6d6}
+.s2p.kc,.s2lead.kc{padding:.45em .8em .45em 2.3em;border-radius:12px;border-left:0}
+.s2Body .kc:before{font-size:.9em;left:.6em;top:.45em}
+.s2Body .cite{font-size:.55em}
+.s2Body table.tb{font-size:.78em}
+.s2fig{min-height:0;display:flex;flex-direction:column;background:#16222E;background-image:linear-gradient(rgba(120,170,210,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(120,170,210,.09) 1px,transparent 1px);background-size:24px 24px;border-radius:16px;padding:1.4vh 1.2vw;--figL:#d6e5f2;--figM:#7f9bb5;--figA:#7fd0f0}
+body[data-dm=kt] .s2fig{--figA:#F2A65A}body[data-dm=nt] .s2fig{--figA:#5FD39A}body[data-dm=nc] .s2fig{--figA:#5CC8E8}
+.s2fig svg{flex:1;min-height:0;width:100%;height:100%}
+.s2fig .cap{color:#9fb6cb;font-size:clamp(11px,.7vw + 3px,15px);text-align:center;margin-top:.4em;line-height:1.35}
+.s2svg text{font-family:'IBM Plex Sans','Segoe UI',Roboto,Arial,sans-serif;fill:var(--figL);font-size:15px}
+.s2svg .ln{fill:none;stroke:var(--figL);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.s2svg .lm{fill:none;stroke:var(--figM);stroke-width:1.4;stroke-dasharray:5 4}
+.s2svg .la{fill:none;stroke:var(--figA);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.s2svg .lr{fill:none;stroke:#ff6b6b;stroke-width:2.6;stroke-linecap:round}
+.s2svg .fa{fill:var(--figA)}.s2svg .fr{fill:#ff6b6b}.s2svg .fd{fill:#16222E}.s2svg .fm{fill:var(--figM)}
+.s2svg .bx{fill:rgba(214,229,242,.06);stroke:var(--figM);stroke-width:1.4}
+.s2svg .ba{fill:rgba(242,166,90,.12);stroke:var(--figA);stroke-width:1.8}
+.s2svg .br{fill:rgba(255,107,107,.12);stroke:#ff6b6b;stroke-width:1.8}
+.s2svg .ta{fill:var(--figA)!important;font-weight:700}.s2svg .tr{fill:#ff8a8a!important;font-weight:700}
+.s2svg .tm{fill:var(--figM)!important}.s2svg .tb{font-weight:700}
+.s2svg .dust{fill:#c9a27a}
+/* trang bìa */
+.s2hero{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4vw;padding:4vh 5vw;align-items:center}
+.s2hero .code{font-family:'IBM Plex Mono',monospace;color:var(--acc);font-weight:700;font-size:clamp(18px,1.6vw,30px);letter-spacing:.06em}
+.s2hero h1{font-size:clamp(30px,3.6vw,64px);line-height:1.12;color:var(--navy);margin:.2em 0 .5em}
+.s2hero .toc{display:grid;grid-template-columns:1fr 1fr;gap:.35em 1.4em;font-size:clamp(15px,.9vw + 5px,22px);list-style:none;padding:0}
+.s2hero .toc li{border-left:4px solid var(--acc);padding:.15em .6em;background:#f5f8fc;border-radius:0 8px 8px 0;font-weight:600;color:#1c2b3a}
+.s2hero .hint{color:var(--mut);margin-top:1.2em;font-size:clamp(13px,.6vw + 6px,17px)}
+.s2hero .s2fig{height:min(62vh,560px)}
+@media (max-width:820px),(orientation:portrait){
+ .s2Body,.s2hero{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:1.4vh;padding:1.6vh 4vw}
+ .s2Body.nofig{grid-template-rows:minmax(0,1fr)}
+ .s2fig{order:-1;height:30vh;padding:.8vh 2vw}
+ .s2Body{font-size:16px;line-height:1.5}.s2txt{overflow-y:auto}
+ #deckWrap.sl2 #deckTop .s2fs{display:none!important}
+ .s2hero .s2fig{height:30vh}
+ .s2hero .toc{grid-template-columns:1fr}
+ #deckWrap.sl2 .slHead{flex-direction:column;align-items:flex-start;gap:6px}
+ #deckWrap.sl2 #deckNav button{padding:10px 22px}
+}
+</style>
+<script>
+/* ===== SL2 — dựng lại slide: KHÔNG đổi chữ nào của nội dung, chỉ chia khối – xuống dòng – thêm hình =====
+   Bật cho các bài trong SL2_PILOT; duyệt xong đổi thành SL2_ALL=true để áp cho cả 95 bài. */
+var SL2_PILOT=['k02'];
+var SL2_ALL=false;
+var SL2_ILL={}; /* hình minh hoạ: SL2_ILL[tech.id][tiêu đề slide] = {svg, cap} */
+var SL2={
+ TEXT:{title:1,intro:1,theory:1,design:1,apply:1,comm:1,operation:1,safety:1},
+ on:function(t){return !!t&&(SL2_ALL||SL2_PILOT.indexOf(t.id)>=0);},
+ isText:function(s){return !!SL2.TEXT[s.sec];},
+ /* --- tách câu (giữ nguyên chữ) --- */
+ sentences:function(h){
+  return h.replace(/([.!?])\s+(?=[\p{Lu}"“])/gu,'$1\u0001').split('\u0001').map(function(x){return x.trim();}).filter(Boolean);
+ },
+ plain:function(h){return h.replace(/<[^>]+>/g,'');},
+ kc:function(h){
+  if(typeof KC_RULES==='undefined')return '';
+  var head=SL2.plain(h).slice(0,110);
+  for(var i=0;i<KC_RULES.length;i++)if(KC_RULES[i][1].test(head))return ' kc '+KC_RULES[i][0];
+  return '';
+ },
+ capTok:function(w){var l=w.replace(/[^\p{L}]/gu,'');return l.length>=2&&l===l.toUpperCase()&&/\p{Lu}/u.test(l);},
+ neuTok:function(w){return /^(Δp|d₅₀|vᵢ|µ|η|và|hoặc|[+&–\-,]|\d+)$/.test(w);},
+ head:function(s){
+  var m=/^(MỘT|HAI|BA|BỐN|NĂM|SÁU|BẢY|TÁM|CHÍN|MƯỜI)\s*:\s*/.exec(s);if(m)return [m[1],s.slice(m[0].length)];
+  m=/^(BƯỚC\s*\d+)\s*[—–-]\s*/.exec(s);if(m)return [m[1],s.slice(m[0].length)];
+  var i1=s.indexOf(':'),i2=s.indexOf(' — '),cut=-1,len=0;
+  if(i1>0&&(i2<0||i1<i2)){cut=i1;len=1;}else if(i2>0){cut=i2;len=3;}
+  if(cut<0||cut>60)return null;
+  var lab=s.slice(0,cut).trim();if(/[\[<"“]/.test(lab))return null;
+  var w=lab.replace(/\([^)]*\)/g,' ').trim().split(/\s+/).filter(Boolean);
+  if(!w.length||!SL2.capTok(w[0]))return null;
+  if(w.length>1&&!(SL2.capTok(w[1])||SL2.neuTok(w[1])))return null;
+  if(w.length===1&&w[0].length<4)return null;
+  return [lab,s.slice(cut+len).trim()];
+ },
+ depthSplit:function(s,ch){var out=[],d=0,st=0;for(var i=0;i<s.length;i++){var c=s[i];if(c==='('||c==='[')d++;else if(c===')'||c===']')d--;else if(c===ch&&d===0&&!(ch===';'&&/&[#a-zA-Z0-9]+$/.test(s.slice(st,i)))){out.push(s.slice(st,i));st=i+1;}}out.push(s.slice(st));return out;},
+ /* liệt kê (1) (2) (3) trong câu */
+ enumList:function(s){
+  var p=s.split(/\s*\((\d)\)\s+/);if(p.length<5)return null;
+  for(var i=1,n=1;i<p.length;i+=2,n++)if(+p[i]!==n)return null;
+  var items=[];for(var j=2;j<p.length;j+=2)items.push(p[j].replace(/;\s*$/,''));
+  return {pre:p[0],items:items,ol:true};
+ },
+ /* liệt kê bằng dấu ; sau dấu : */
+ semiList:function(s){
+  var parts=SL2.depthSplit(s,';');if(parts.length<3)return null;
+  var first=parts[0],c=-1,d=0;
+  for(var i=0;i<first.length;i++){var ch=first[i];if(ch==='('||ch==='[')d++;else if(ch===')'||ch===']')d--;else if(ch===':'&&d===0)c=i;}
+  if(/&[#a-zA-Z0-9]+$/.test(first))return null;
+  var pre='';if(c>=0){pre=first.slice(0,c+1);parts[0]=first.slice(c+1);}
+  if(parts.some(function(x){return x.trim().length>260;}))return null;
+  return {pre:pre,items:parts.map(function(x){return x.trim();}),ol:false};
+ },
+ list:function(L){
+  return (L.pre?'<span>'+L.pre.trim()+'</span>':'')+'<'+(L.ol?'ol class="s2ol"':'ul class="s2ul"')+'>'+L.items.map(function(x){return '<li>'+x+'</li>';}).join('')+'</'+(L.ol?'ol':'ul')+'>';
+ },
+ rich:function(s){var L=SL2.enumList(s)||SL2.semiList(s);return L?SL2.list(L):s;},
+ /* một đoạn <p> → nhiều khối */
+ para:function(html,first){
+  var S=SL2.sentences(html),out=[],buf=[];
+  function flush(){if(!buf.length)return;var h=buf.join(' ');out.push('<div class="s2p'+SL2.kc(h)+'">'+SL2.rich(h)+'</div>');buf=[];}
+  S.forEach(function(s,i){
+   var hd=SL2.head(s);
+   if(hd){flush();out.push('<div class="s2t'+SL2.kc(s)+'"><span class="s2k'+(hd[0].length>22?' wrap':'')+'">'+hd[0]+'</span><div class="s2tx">'+SL2.rich(hd[1])+'</div></div>');return;}
+   if(first&&i===0&&!out.length){out.push('<div class="s2lead'+SL2.kc(s)+'">'+SL2.rich(s)+'</div>');return;}
+   var r=SL2.enumList(s)||SL2.semiList(s);
+   if(r){flush();buf.push(s);flush();return;}
+   buf.push(s);if(buf.join(' ').length>170||buf.length>=2)flush();
+  });
+  flush();return out;
+ },
+ blocks:function(body){
+  var box=document.createElement('div');box.innerHTML=body;var out=[],first=true;
+  Array.prototype.forEach.call(box.children,function(el){
+   if(el.tagName==='P'){var cls=el.className||'';out=out.concat(SL2.para(el.innerHTML,first));first=false;}
+   else{out.push(el.outerHTML);first=false;}
+  });
+  return out;
+ },
+ fig:function(t,s){var m=SL2_ILL[t.id];var f=m&&m[s.sec==='title'?'__title':s.title];return f||null;},
+ figHTML:function(f){return f?'<div class="s2fig">'+f.svg+(f.cap?'<div class="cap">'+f.cap+'</div>':'')+'</div>':'';},
+ shell:function(chip,title,inner){
+  return '<div class="slide" style="position:relative"><div class="wm" style="top:45%;left:12%">TÀI LIỆU NỘI BỘ SVWS — KHÔNG SAO CHÉP</div>'
+   +'<div class="slHead"><span class="chip">'+chip+'</span><h2>'+title+'</h2></div>'+inner
+   +'<div class="slFoot"><img src="'+SV_LOGO+'" style="height:22px" alt="SVWS"><span>Song Việt Water Solutions · YTouch Training · SVWS-TRN-TECH-001</span><span class="pg" id="s2pg"></span></div></div>';
+ },
+ cache:{},
+ render:function(s,t){
+  if(deck.sub==null)deck.sub=0;
+  var f=SL2.fig(t,s);
+  if(s.sec==='title'){
+   var toc=[];for(var i=0;i<SECS.length;i++){var k=SECS[i][0];if(t[k]&&t[k].trim())toc.push(SECS[i][1]);if(k==='intro')toc.push('MÔ PHỎNG ĐỘNG');}
+   if(t.refs&&t.refs.length)toc.push('NGUỒN DỮ LIỆU');toc.push('BÀI TEST — '+t.quiz.length+' câu, đạt ≥ 80%');
+   $('slideArea').innerHTML=SL2.shell(s.label,'Giới thiệu bài học','<div class="s2hero"><div><div class="code">'+t.code+' · '+deck.dm.name+'</div><h1>'+t.name+'</h1><ul class="toc">'+toc.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul><div class="hint">Điều hướng: nút Trước/Tiếp hoặc phím ← →. Tài liệu nội bộ — không sao chép, không in.</div></div>'+SL2.figHTML(f)+'</div>');
+   SL2.pages=[[]];deck.sub=0;return;
+  }
+  var key=t.id+'|'+deck.idx+'|'+innerWidth+'x'+innerHeight,pages=SL2.cache[key];
+  $('slideArea').innerHTML=SL2.shell(s.label,s.title,'<div class="s2Body'+(f?'':' nofig')+'"><div class="s2txt"></div>'+SL2.figHTML(f)+'</div>');
+  var col=document.querySelector('#slideArea .s2txt');
+  if(!pages){
+   var B=SL2.blocks(s.body);
+   /* thử cỡ chữ 100% → 90%: vừa 1 trang thì giữ, không thì chia trang ở cỡ 100% */
+   var fit=function(k){var pg=[],cur=[];col.style.fontSize=k+'em';col.innerHTML='';
+    B.forEach(function(b){col.insertAdjacentHTML('beforeend',b);
+     if(cur.length&&col.scrollHeight>col.clientHeight+2){col.lastElementChild.remove();pg.push(cur);cur=[];col.innerHTML=b;}
+     cur.push(b);});
+    pg.push(cur);pg.k=k;return pg;};
+   var narrow=innerWidth<820;
+   pages=narrow?(function(){var g=[B];g.k=1;return g;})():fit(1);
+   if(!narrow&&pages.length===2){var p2=fit(.9);if(p2.length===1)pages=p2;else pages=fit(1);}
+   SL2.cache[key]=pages;
+  }
+  col.style.fontSize=(pages.k||1)+'em';
+  SL2.pages=pages;
+  if(deck.sub<0||deck.sub>=pages.length)deck.sub=deck.sub<0?pages.length-1:Math.min(deck.sub,pages.length-1);
+  col.innerHTML=pages[deck.sub].join('');
+  if(col.scrollHeight>col.clientHeight+4)col.classList.add('scroll');
+  if(pages.length>1)document.querySelector('#slideArea .slHead h2').insertAdjacentHTML('beforeend','<small>phần '+(deck.sub+1)+'/'+pages.length+'</small>');
+ },
+ after:function(){
+  var s=deck.slides[deck.idx],np=(SL2.isText(s)&&SL2.pages)?SL2.pages.length:1,sub=SL2.isText(s)?(deck.sub||0):0;
+  var pg=(deck.idx+1)+' / '+deck.slides.length+(np>1?' · trang '+(sub+1)+'/'+np:'');
+  $('deckPg').textContent=pg;var e=$('s2pg');if(e)e.textContent=pg;
+  $('btnPrev').disabled=deck.idx===0&&sub===0;
+  $('btnNext').disabled=deck.idx===deck.slides.length-1&&sub>=np-1;
+ },
+ nav:function(d){
+  var s=deck.slides[deck.idx],np=(SL2.isText(s)&&SL2.pages)?SL2.pages.length:1;deck.sub=deck.sub||0;
+  if(d>0){if(deck.sub<np-1){deck.sub++;renderSlide();return;}if(deck.idx<deck.slides.length-1){deck.idx++;deck.sub=0;renderSlide();}}
+  else{if(deck.sub>0){deck.sub--;renderSlide();return;}if(deck.idx>0){deck.idx--;deck.sub=-1;renderSlide();}}
+ },
+ open:function(t){
+  var w=$('deckWrap'),on=SL2.on(t);w.classList.toggle('sl2',on);if(deck)deck.sub=0;
+  var b=document.querySelector('#deckTop .s2fs');
+  if(on&&!b&&document.documentElement.requestFullscreen){
+   b=document.createElement('button');b.className='s2fs';b.textContent='⛶ Toàn màn hình';
+   b.onclick=function(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){});};
+   var x=document.querySelector('#deckTop button');x.parentNode.insertBefore(b,x);
+  }
+  if(b)b.style.display=on?'':'none';
+ }
+};
+window.addEventListener('resize',function(){if(deck&&deck.mode==='learn'&&SL2.on(deck.tech)){clearTimeout(SL2._rt);SL2._rt=setTimeout(renderSlide,150);}});
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ line-art bài KT-02 Cyclone (tự vẽ, chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+var W=480,H=420;
+function e(s){return String(s);}
+function T(x,y,s,c,a,fs){return '<text x="'+x+'" y="'+y+'"'+(c?' class="'+c+'"':'')+(a?' text-anchor="'+a+'"':'')+(fs?' font-size="'+fs+'"':'')+'>'+s+'</text>';}
+function TL(x,y,lines,c,a,fs,lh){var o='';lh=lh||(fs||15)*1.25;lines.forEach(function(l,i){o+=T(x,y+i*lh,l,c,a,fs);});return o;}
+function R(x,y,w,h,c,rx){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(rx||0)+'" class="'+c+'"/>';}
+function P(d,c){return '<path d="'+d+'" class="'+c+'"/>';}
+function C(x,y,r,c){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" class="'+c+'"/>';}
+function A(x1,y1,x2,y2,c,m){return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" class="'+(c||'la')+'" marker-end="url(#'+(m||'s2h')+')"/>';}
+function AP(d,c,m){return '<path d="'+d+'" class="'+(c||'la')+'" marker-end="url(#'+(m||'s2h')+')"/>';}
+function N(x,y,n,c){return C(x,y,12,c||'fa')+T(x,y+5,n,'tb','middle',14).replace('<text','<text style="fill:#16222E"');}
+function svg(inner){return '<svg viewBox="0 0 '+W+' '+H+'" class="s2svg" preserveAspectRatio="xMidYMid meet" role="img"><defs>'
+ +'<marker id="s2h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--figA)"/></marker>'
+ +'<marker id="s2l" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--figL)"/></marker>'
+ +'<marker id="s2r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#ff6b6b"/></marker>'
+ +'</defs>'+inner+'</svg>';}
+/* cyclone: tâm cx, đỉnh y0, đường kính D, cao trụ h1, cao côn h2 */
+function cyc(cx,y0,D,h1,h2,o){o=o||{};var xL=cx-D/2,xR=cx+D/2,y1=y0+h1,y2=y1+h2,q=D/8,s='';
+ var vf=o.vf||D*0.55,vw=o.vw||D/4,ih=o.ih||D*0.42;
+ s+=P('M'+xL+','+y0+' L'+xR+','+y0+' L'+xR+','+y1+' L'+(cx+q)+','+y2+' L'+(cx-q)+','+y2+' L'+xL+','+y1+' Z','ln" style="fill:rgba(22,34,46,.75)');
+ s+=P('M'+(xL-(o.inl||58))+','+(y0+4)+' L'+xL+','+(y0+4)+' M'+(xL-(o.inl||58))+','+(y0+4+ih)+' L'+xL+','+(y0+4+ih),'ln');
+ s+=R(cx-vw,y0-28,vw*2,28+vf,'ln" style="fill:#16222E');
+ if(!o.nohop){s+=R(cx-q,y2,q*2,12,'ln');s+=C(cx,y2+26,13,'ln');s+=P('M'+(cx-9)+','+(y2+17)+' L'+(cx+9)+','+(y2+35)+' M'+(cx+9)+','+(y2+17)+' L'+(cx-9)+','+(y2+35),'ln');}
+ return {s:s,xL:xL,xR:xR,y1:y1,y2:y2,q:q,vw:vw,vf:vf};}
+function spiral(cx,y0,D,h1,h2,n,c){var pts=[],y1=y0+h1,yb=y0+h1+h2-18;for(var i=0;i<=n;i++){var y=y0+40+i*(yb-y0-40)/n;var half=y<y1?D/2-9:Math.max(8,(D/2-9)-(y-y1)*(D/2-9-D/8)/h2);pts.push([cx+(i%2?half:-half),y]);}
+ var d='M'+pts[0][0]+','+pts[0][1];for(var j=1;j<pts.length;j++){var p0=pts[j-1],p1=pts[j];d+=' Q'+((p0[0]+p1[0])/2)+','+(p0[1]-6)+' '+p1[0]+','+p1[1];}
+ return AP(d,c||'la');}
+function dots(list){return list.map(function(p){return C(p[0],p[1],p[2]||2.6,'dust');}).join('');}
+function card(x,y,w,h,title,lines,cls,tc){var s=R(x,y,w,h,cls||'bx',10)+T(x+12,y+22,title,tc||'ta',null,16);(lines||[]).forEach(function(l,i){s+=T(x+12,y+44+i*19,l,null,null,14);});return s;}
+function cross(x,y,r){return P('M'+(x-r)+','+(y-r)+' L'+(x+r)+','+(y+r)+' M'+(x+r)+','+(y-r)+' L'+(x-r)+','+(y+r),'lr');}
+
+var F={};
+/* 1 — nguyên lý */
+F.p=function(){var cx=250,y0=100,D=130,h1=105,h2=150,c=cyc(cx,y0,D,h1,h2,{inl:110}),s=c.s;
+ s+=spiral(cx,y0,D,h1,h2,7);
+ s+=AP('M'+cx+','+(c.y2-40)+' L'+cx+','+(y0-40)+' L'+(cx+150)+','+(y0-40),'ln" stroke-dasharray="7 5','s2l');
+ s+=A(c.xL-105,y0+26,c.xL-6,y0+26,'la');
+ s+=TL(28,y0-26,['Khí bụi vào','tiếp tuyến'],'ta',null,15);
+ s+=TL(cx+12,y0-50,['Khí sạch ra · vortex finder'],null,null,14);
+ s+=A(cx+8,y0+88,c.xR-6,y0+88,'ln','s2l')+A(cx-8,y0+88,c.xL+6,y0+88,'ln','s2l');
+ s+=TL(c.xR+10,y0+80,['Lực ly tâm','(gấp hàng trăm','lần trọng lực)'],null,null,14);
+ s+=dots([[c.xR-6,y0+60],[c.xL+6,y0+120],[c.xR-12,y0+150],[cx+c.q+6,c.y2-20],[cx-c.q-4,c.y2-34],[cx,c.y2+5,3],[cx-3,c.y2+8,2]]);
+ s+=TL(c.xR-10,c.y1+70,['Bụi văng ra thành,','trượt xuống côn'],'tm',null,14);
+ s+=TL(cx+24,c.y2+30,['Phễu → van khóa khí'],'tm',null,14);
+ s+=TL(20,H-6,['Không chi tiết chuyển động · không vải lọc · không điện cực'],'ta',null,13);
+ return svg(s);};
+F.p_cap='Khí vào tiếp tuyến thành lốc xoáy; bụi bị lực ly tâm văng ra thành, rơi xuống phễu; khí sạch đổi chiều, thoát lên ống trung tâm.';
+/* 2 — khung số EPA */
+F.epa=function(){var s=T(16,26,'Hiệu suất theo cỡ hạt (EPA)','ta',null,16),x0=150,x1=460;
+ function bar(y,lab,a,b,cls){var xa=x0+(x1-x0)*a/100,xb=x0+(x1-x0)*b/100;return TL(16,y+5,lab,null,null,13,15)+R(x0,y-6,x1-x0,12,'bx',6)+R(xa,y-6,xb-xa,12,cls,6)+T((xa+xb)/2,y-11,a+'–'+b+'%','tb','middle',13);}
+ s+=bar(64,['Loại thường','· tổng bụi'],70,90,'ba')+bar(108,['Loại thường','· PM10'],30,90,'ba')+bar(152,['Hiệu suất cao','· tổng bụi'],80,99,'ba')+bar(196,['Hiệu suất cao','· PM10'],60,95,'ba');
+ s+=T(x0,222,'0%','tm',null,12)+T(x1,222,'100%','tm','end',12)+T(16,236,'PM2.5: tụt sâu — không thay được túi vải','tr',null,13);
+ s+=card(16,252,215,74,'15,2–27,4 m/s',['vận tốc cửa vào'])+card(249,252,215,74,'0,5–1 kPa',['tổn áp loại thường','HS cao ~2–2,5 kPa']);
+ s+=card(16,336,215,74,'2,3–230 g/m³',['nồng độ bụi vào'])+card(249,336,215,74,'~540 °C',['thép thường','(cao hơn nếu lót chịu lửa)']);
+ return svg(s);};
+F.epa_cap='Ba con số vận hành phải thuộc: vận tốc vào, tổn áp và d₅₀. Nguồn: EPA fact sheet [2].';
+/* 3 — đường cong d50 */
+F.d50=function(){var X0=70,X1=450,Y0=330,Y1=70,s='';
+ function px(r){return X0+(Math.log(r)/Math.LN2+2)/4*(X1-X0);}function py(n){return Y0-(Y0-Y1)*n;}
+ s+=P('M'+X0+','+Y1+' L'+X0+','+Y0+' L'+X1+','+Y0,'ln');
+ [[.25,'¼'],[.5,'½'],[1,'1'],[2,'2'],[4,'4']].forEach(function(k){s+=P('M'+px(k[0])+','+Y0+' l0,6','ln')+T(px(k[0]),Y0+24,k[1],null,'middle',15);});
+ [[0,'0'],[.5,'50%'],[1,'100%']].forEach(function(k){s+=P('M'+X0+','+py(k[0])+' l-6,0','ln')+T(X0-10,py(k[0])+5,k[1],null,'end',13);});
+ var d='';for(var i=0;i<=80;i++){var r=Math.pow(2,-2+i/20),n=1/(1+1/(r*r));d+=(i?' L':'M')+px(r).toFixed(1)+','+py(n).toFixed(1);}
+ s+=P(d,'la');
+ [[.5,.2,'½·d₅₀ → ~20%'],[1,.5,'d₅₀ → 50%'],[2,.8,'2·d₅₀ → ~80%']].forEach(function(k,i){var x=px(k[0]),y=py(k[1]);s+=P('M'+x+','+Y0+' L'+x+','+y+' L'+X0+','+y,'lm')+C(x,y,6,'fa')+T(x+12,y+(i==2?18:-8),k[2],'tb',null,15);});
+ s+=T(X0+(X1-X0)/2,Y0+50,'cỡ hạt d (bội số của d₅₀)','tm','middle',14)+T(24,Y1-20,'hiệu suất η','tm',null,14);
+ s+=R(250,20,215,34,'ba',8)+T(357,43,'η = 1/[1+(d₅₀/d)²]','ta','middle',16);
+ return svg(s);};
+F.d50_cap='Hiệu suất cyclone là một ĐƯỜNG CONG theo cỡ hạt (Lapple) — báo giá phải đi kèm PSD bụi của khách.';
+/* 4 — hình học Lapple */
+F.geo=function(){var cx=150,y0=78,D=72,c=cyc(cx,y0,D,2*D,2*D,{vf:D/2+D/8,vw:D/4,ih:D/2,inl:52}),s=c.s,xR=c.xR,xL=c.xL;
+ function dim(x1,y1,x2,y2){return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" class="lm" style="stroke-dasharray:none" marker-start="url(#s2l)" marker-end="url(#s2l)"/>';}
+ s+=dim(xL+2,y0+110,xR-2,y0+110)+T(cx,y0+104,'D','ta','middle',16);
+ s+=dim(xR+22,y0,xR+22,c.y1)+T(xR+30,y0+D+5,'2D','ta',null,16);
+ s+=dim(xR+22,c.y1,xR+22,c.y2)+T(xR+30,c.y1+D+5,'2D','ta',null,16);
+ s+=T(xL-56,y0-8,'b = D/4','ta',null,14)+T(8,y0+26,'a = D/2','ta',null,14);
+ s+=T(cx,y0-36,'Dₑ = D/2','ta','middle',14);
+ s+=dim(cx-c.vw-8,y0,cx-c.vw-8,y0+D/2+D/8)+TL(8,y0+86,['S = D/2','+ D/8'],'ta',null,14);
+ s+=T(cx+16,c.y2+8,'D/4','ta',null,14);
+ s+=R(268,90,200,150,'ba',10)+TL(280,116,['Δp = NH·(ρ_g·vᵢ²/2)','NH ≈ 8 · Nᵥ ≈ 5–6','vᵢ chọn trong 15–27 m/s','22 m/s, khí nóng','→ Δp ≈ 1–1,2 kPa'],null,null,15,24);
+ s+=TL(268,280,['Thu nhỏ D → d₅₀ đẹp hơn,','nhưng Δp và tiền quạt tăng.','Nới D → rẻ điện, bụi mịn lọt.'],'tm',null,14,20);
+ return svg(s);};
+F.geo_cap='Bộ tỷ lệ Lapple lấy đường kính thân D làm gốc — giữ đúng tỷ lệ thì dự đoán được hiệu suất và Δp.';
+/* 5 — rò khí đáy */
+F.leak=function(){var cx=140,y0=80,D=110,h1=90,h2=150,c=cyc(cx,y0,D,h1,h2,{inl:60}),s=c.s;
+ s+=spiral(cx,y0,D,h1,h2,6,'lm');
+ s+=AP('M14,'+(c.y2+8)+' L'+(cx-c.q-2)+','+(c.y2+8),'lr','s2r');
+ s+=AP('M'+cx+','+(c.y2-6)+' L'+cx+','+(y0-36),'lr','s2r');
+ s+=dots([[cx-4,c.y2-40],[cx+5,c.y2-80],[cx-3,c.y1],[cx+4,y0+70],[cx-5,y0+30]]);
+ s+=TL(14,c.y2+38,['Khe hở → khí ngoài','bị HÚT NGƯỢC'],'tr',null,14,18);
+ s+=TL(cx+14,y0-50,['cuốn bụi đã bắt','lên ống thoát'],'tr',null,14,18);
+ s+=TL(c.xR+10,y0+30,['Tâm lốc:','áp suất thấp nhất'],'tm',null,14,18);
+ var ax=390,ay=270;s+=C(ax,ay,40,'ln');for(var i=0;i<6;i++){var a=i*Math.PI/3;s+=P('M'+ax+','+ay+' L'+(ax+38*Math.cos(a)).toFixed(1)+','+(ay+38*Math.sin(a)).toFixed(1),'ln');}
+ s+=R(ax-22,ay-74,44,32,'ln')+R(ax-22,ay+42,44,26,'ln');
+ s+=A(ax+60,ay-50,ax+60,ay+50,'la')+T(ax+60,ay+72,'bụi','ta','middle',14);
+ s+=A(ax-60,ay+50,ax-60,ay-50,'lr','s2r')+cross(ax-60,ay,11)+T(ax-60,ay+72,'khí','tr','middle',14);
+ s+=TL(300,160,['Van khóa khí','(cánh quay / lật đôi)'],'ta',null,15,19);
+ s+=T(14,H-6,'“Nhả bụi dù Δp vẫn đẹp” → soi đáy trước','tb',null,14);
+ return svg(s);};
+F.leak_cap='Rò vài phần trăm lưu lượng ở đáy đủ kéo hiệu suất tụt hàng chục điểm [1][4]: bụi đi xuống, khí không được đi lên.';
+/* 6 — trình tự thiết kế */
+F.steps=function(){var s='',B=[['Q thật',['20.000 Nm³/h ở 200 °C','≈ 34.600 m³/h ≈ 9,6 m³/s']],['PSD bụi',['biomass: tạm 30%','dưới 10 µm']],['Vận tốc vào',['vᵢ = 20–22 m/s','(giữa dải EPA)']],['Cửa vào',['A = Q/vᵢ ≈ 0,44 m²','1 thân Lapple: D ≈ 1,9 m']],['d₅₀ → η tổng',['đường cong Lapple','× từng khoảng PSD']],['Δp → quạt',['kiểm ở nhiệt độ','vận hành min & max']]];
+ B.forEach(function(b,i){var col=i%2,row=Math.floor(i/2),x=16+col*236,y=20+row*126;s+=R(x,y,212,100,i==3?'br':'ba',12)+N(x+24,y+26,i+1)+T(x+44,y+32,b[0],'ta',null,17)+T(x+16,y+62,b[1][0],null,null,14)+T(x+16,y+82,b[1][1],null,null,14);
+  if(i<5){if(col==0)s+=A(x+214,y+50,x+232,y+50,'la');else s+=AP('M'+(x+106)+','+(y+102)+' L'+(x+106)+','+(y+110)+' L'+(x-130)+','+(y+110)+' L'+(x-130)+','+(y+124),'la');}});
+ s+=T(16,H-12,'D ≈ 1,9 m → d₅₀ ~9–10 µm: bắt kém → chia nhỏ (multicyclone)','tr',null,14);
+ return svg(s);};
+F.steps_cap='Sáu bước chạy bằng số trạm ví dụ — không có bước nào tên là “chọn theo catalog cho nhanh”.';
+/* 7 — chống mòn tắc */
+F.wear=function(){var cx=150,y0=80,D=120,h1=95,h2=160,c=cyc(cx,y0,D,h1,h2,{inl:60}),s=c.s;
+ s+=P('M'+(c.xL-12)+','+(y0-8)+' L'+(c.xR+12)+','+(y0-8)+' L'+(c.xR+12)+','+(c.y1+4)+' L'+(cx+c.q+12)+','+(c.y2+6)+' L'+(cx-c.q-12)+','+(c.y2+6)+' L'+(c.xL-12)+','+(c.y1+4)+' Z','lm');
+ s+=P('M'+c.xR+','+c.y1+' L'+(cx+c.q)+','+c.y2+' M'+c.xL+','+c.y1+' L'+(cx-c.q)+','+c.y2,'la" style="stroke-width:7;opacity:.85');
+ s+=P('M'+(c.xL+2)+','+(y0+4)+' L'+(c.xL+2)+','+(y0+52),'la" style="stroke-width:7;opacity:.85');
+ s+=N(c.xR+30,y0+60,1)+N(c.xL-24,y0-28,2)+N(c.xR+30,c.y1+120,3)+N(cx+40,c.y2+26,4);
+ s+=TL(282,36,['MÒN — vành cửa vào,','đường xoắn, nặng','nhất là CÔN'],'ta',null,15,20);
+ s+=TL(282,114,['TẮC — giữ NÓNG:','bảo ôn thân & phễu'],'tm',null,15,20);
+ s+=T(282,186,'4 phụ kiện bắt buộc','ta',null,15);
+ s+=TL(282,210,['① cửa thăm thân, phễu','② vòi đo áp 2 đầu','③ báo mức phễu','④ van khóa khí'],null,null,14,22);
+ s+=TL(282,318,['Lót thay được:','thép AR, gạch gốm,','bê tông chịu mài'],'tm',null,14,19);
+ return svg(s);};
+F.wear_cap='Lỗ thủng ở côn chính là “rò khí đáy” tự chế — đo chiều dày định kỳ. Vùng tô màu: nơi mòn tập trung; nét đứt: lớp bảo ôn.';
+/* 8 — multicyclone */
+F.multi=function(){var s='',x0=60,x1=330,y0=110,y1=250;
+ s+=R(x0,y0,x1-x0,y1-y0,'ln" style="fill:rgba(22,34,46,.75)');
+ s+=P('M'+x0+','+y1+' L'+(x0+100)+','+(y1+80)+' L'+(x1-100)+','+(y1+80)+' L'+x1+','+y1,'ln');
+ s+=P('M'+x0+','+(y0+28)+' L'+x1+','+(y0+28),'lm');
+ for(var i=0;i<6;i++){var cx=x0+26+i*44,top=y0+40;s+=P('M'+(cx-13)+','+top+' L'+(cx+13)+','+top+' L'+(cx+13)+','+(top+34)+' L'+(cx+4)+','+(top+86)+' L'+(cx-4)+','+(top+86)+' L'+(cx-13)+','+(top+34)+' Z',i==4?'lr':'ln');s+=R(cx-6,y0+6,12,36,'ln');}
+ s+=cross(x0+26+4*44,y0+92,10);
+ s+=A(8,y0+16,x0-4,y0+16,'la')+T(8,y0-8,'khí bụi vào','ta',null,14);
+ s+=AP('M'+(x0+80)+','+(y0+6)+' L'+(x0+80)+','+(y0-40)+' L'+(x1+30)+','+(y0-40),'ln','s2l')+T(x1+36,y0-35,'khí ra',null,null,14);
+ s+=AP('M'+(x0+26+4*44+6)+','+(y1+40)+' Q'+(x0+26+3*44)+','+(y1+64)+' '+(x0+26+3*44+4)+','+(y0+130),'lr','s2r');
+ s+=TL(x1+12,y0+50,['Phần tử','D ≈ 150–300 mm','d₅₀ ≈ 2–4 µm','gang / gốm'],null,null,14,20);
+ s+=T((x0+x1)/2,y0+22,'buồng chia khí','tm','middle',13);
+ s+=TL(14,y1+112,['Phần tử tắc → khí lách qua phễu chung: RÒ NGƯỢC nội bộ'],'tr',null,14);
+ s+=TL(14,y1+136,['Phân phối đều là sống còn · soi được từng phần tử'],'ta',null,14);
+ return svg(s);};
+F.multi_cap='Hàng chục tới hàng trăm phần tử nhỏ xếp song song trong một vỏ — vừa bắt hạt mịn hơn, vừa nuốt trọn lưu lượng.';
+/* 9 — đúng vai */
+F.roles=function(){var s='',N4=['Lò hơi','Multicyclone','Túi vải','Ống khói'];
+ N4.forEach(function(n,i){var x=10+i*118;s+=R(x,30,104,46,i==1?'ba':'bx',10)+T(x+52,59,n,i==1?'ta':null,'middle',14);if(i<3)s+=A(x+106,53,x+116,53,'la');});
+ s+=T(118,100,'gánh bụi thô · chắn TÀN LỬA cho túi vải','ta',null,13);
+ s+=card(10,120,224,120,'1 · Tiền xử lý',['gánh 70–90% bụi thô,','giảm tải & tần suất rũ','cho thiết bị tinh']);
+ s+=card(246,120,224,120,'2 · Thu hồi sản phẩm',['sấy phun, nghiền gỗ,','xi măng, thức ăn chăn','nuôi — trả lại hàng khô']);
+ s+=card(10,252,224,104,'3 · Nóng & đặc',['khí tới ~540 °C,','bụi hàng trăm g/m³']);
+ s+=card(246,252,224,104,'4 · Vật thể lạ',['mảnh vụn, sợi, hạt to','— bảo vệ vải lọc']);
+ s+=TL(10,386,['Chi phí đời máy ≈ điện quạt cho 0,5–2,5 kPa','+ bảo trì van khóa khí (EPA Cost Manual)'],'tm',null,14,19);
+ return svg(s);};
+F.roles_cap='Cyclone hiếm khi là nhân vật chính — nhưng thiếu nó, nhân vật chính phía sau chết sớm.';
+/* 10 — ranh giới */
+F.limits=function(){var s='',L=[['Bụi mịn PM2.5',['tụt còn vài chục %','kể cả bản hiệu suất cao']],['Hứa % khi chưa có PSD',['bụi xi măng 90%','≠ khói mịn 40%']],['Xử lý KHÍ',['SO₂, HCl, mùi','đi xuyên nguyên vẹn']],['Hiệu suất ở mọi tải',['50% tải → vᵢ tụt,','d₅₀ phình']]];
+ L.forEach(function(l,i){var x=10+(i%2)*236,y=16+Math.floor(i/2)*150;s+=R(x,y,224,134,'br',12)+cross(x+30,y+30,11)+T(x+52,y+36,'KHÔNG','tr',null,15)+TL(x+16,y+66,[l[0]],'tb',null,15)+TL(x+16,y+92,l[1],null,null,14,20);});
+ s+=R(10,322,460,84,'ba',12)+TL(26,352,['Nói trước 4 điều: mất vài phút.','Để khách tự phát hiện sau nghiệm thu: mất khách.'],'ta',null,15,26);
+ return svg(s);};
+F.limits_cap='Bốn ranh giới phải nói thẳng từ buổi khảo sát; câu trả lời nghề nghiệp: “gửi em PSD, em trả anh đường cong”.';
+/* 11 — liên kết */
+F.links=function(){var s='';
+ function nd(x,y,w,t1,t2,cls){return R(x,y,w,62,cls||'bx',12)+T(x+w/2,y+26,t1,cls=='ba'?'ta':'tb','middle',16)+T(x+w/2,y+48,t2,null,'middle',13);}
+ s+=nd(10,60,130,'KT-01','Quench')+nd(175,60,130,'KT-02','Cyclone','ba')+nd(340,60,130,'KT-03','Venturi · túi vải');
+ s+=A(142,91,172,91,'la')+A(307,91,337,91,'la');
+ s+=TL(10,160,['KT-01 → cyclone: nhiệt độ quyết','Q thật · độ nhớt µ · điểm sương'],null,null,14,20);
+ s+=TL(10,218,['Cyclone → thiết bị tinh: “hậu vệ quét”,','gánh bụi thô — đội hình thay vô địch'],null,null,14,20);
+ s+=nd(175,286,130,'NC-14','Giàn màng','bx');s+=P('M240,124 L240,284','lm');
+ s+=TL(316,300,['đội hình song song:','phân phối đều,','soi từng phần tử'],'tm',null,13,18);
+ s+=R(10,370,460,40,'br',10)+T(240,396,'Chuỗi ÂM ÁP: mọi khe hở đều hút VÀO — nặng nhất là đáy cyclone','tr','middle',13);
+ return svg(s);};
+F.links_cap='Thứ tự thiết bị là một quyết định thiết kế, không phải thói quen.';
+/* 12 — trước khi chạy */
+F.pre=function(){var cx=110,y0=90,D=100,c=cyc(cx,y0,D,90,140,{inl:40}),s=c.s;
+ s+=N(cx+6,y0+120,1)+N(cx+26,c.y2+26,2)+N(c.xL-20,y0-28,3)+N(c.xR+20,c.y1+40,4);
+ var L=[['KIỂM TRA TRONG',['đường hàn, gờ lồi;','vortex finder đúng độ sâu']],['KIỂM TRA ĐÁY',['van khóa khí, bích phễu,','thử kín toàn tuyến đáy']],['ĐƯỜNG ĐO',['vòi Δp thông sạch,','điểm lấy mẫu khí']],['HỆ LIÊN QUAN',['phễu rỗng, bảo ôn kín,','đã RÚT bịt mù thi công']]];
+ L.forEach(function(l,i){var y=14+i*88;s+=R(222,y,248,78,i==1?'ba':'bx',10)+N(240,y+22,i+1)+T(260,y+27,l[0],'ta',null,15)+TL(236,y+50,l[1],null,null,13,18);});
+ s+=T(16,H-8,'Ký biên bản xong mới cấp khí nóng','ta',null,15);
+ return svg(s);};
+F.pre_cap='Trọng điểm số một là ĐÁY; tấm bịt mù bỏ quên là lý do kinh điển của buổi chạy thử “quạt kêu mà không có gió”.';
+/* 13 — chạy thử: vân tay */
+F.run=function(){var X0=60,X1=440,Y0=320,Y1=70,s='';
+ s+=P('M'+X0+','+Y1+' L'+X0+','+Y0+' L'+X1+','+Y0,'ln');
+ function cv(k){var d='';for(var i=0;i<=40;i++){var q=i/40,y=Y0-(Y0-Y1)*k*q*q;d+=(i?' L':'M')+(X0+(X1-X0)*q).toFixed(1)+','+y.toFixed(1);}return d;}
+ s+=P(cv(1.0),'lr" style="opacity:.55;stroke-dasharray:6 5')+P(cv(.45),'lr" style="opacity:.55;stroke-dasharray:6 5')+P(cv(.7),'la');
+ s+=T(X1-4,Y1+30,'cao hơn hẳn → NGHẸT','tr','end',14)+T(X1-4,Y0-60,'thấp hơn hẳn → ĐƯỜNG TẮT / RÒ','tr','end',14);
+ s+=T(X0+150,Y0-120,'đường tính toán','ta',null,14);
+ s+=T(X0+(X1-X0)/2,Y0+26,'lưu lượng Q','tm','middle',14)+T(14,Y1-14,'Δp','tm',null,16);
+ s+=R(10,8,460,40,'ba',10)+T(240,34,'Đường Δp – lưu lượng = VÂN TAY của thiết bị','ta','middle',15);
+ s+=TL(14,366,['Chạy liên tục 24–72 giờ: Δp trôi dần = đóng bám sớm','Đo hiệu suất: isokinetic, ghi rõ tải & nhiệt độ'],null,null,14,22);
+ return svg(s);};
+F.run_cap='Vân tay lưu vào hồ sơ — mọi chẩn đoán sau này đối chiếu về nó. Hình định tính, không theo tỷ lệ.';
+/* 14 — hồ sơ */
+F.docs=function(){var s='',L=[['MỘT','Hoàn công đủ','kích thước hình học'],['HAI','Vân tay Δp–lưu lượng','kèm nhiệt độ'],['BA','Biên bản hiệu suất','PSD, tải, cách lấy mẫu'],['BỐN','Hồ sơ van khóa khí','khe hở cánh, dòng motor'],['NĂM','Vật liệu & chiều dày','gốc từng vùng'],['SÁU','Sổ serial','ngày lắp, thử, can thiệp']];
+ L.forEach(function(l,i){var x=10+(i%2)*236,y=14+Math.floor(i/2)*120;s+=P('M'+x+','+(y+14)+' L'+(x+70)+','+(y+14)+' L'+(x+82)+','+(y+2)+' L'+(x+150)+','+(y+2)+' L'+(x+150)+','+(y+14),'ln')+R(x,y+14,224,92,i==3?'ba':'bx',10)+T(x+14,y+42,l[0],'ta',null,15)+T(x+14,y+68,l[1],'tb',null,14)+T(x+14,y+90,l[2],null,null,13);});
+ s+=TL(10,392,['Bảo trì theo tình trạng cần nền hồ sơ — thiếu món nào, đội vận hành mù món đó.'],'tm',null,13);
+ return svg(s);};
+F.docs_cap='Sáu món hồ sơ bàn giao — bộ kích thước hình học là gốc của mọi lần tính lại hiệu suất.';
+/* 15 — theo dõi hằng ngày */
+F.daily=function(){var s='',cx=100,cy=120;
+ s+=C(cx,cy,72,'ln')+C(cx,cy,4,'fa');for(var i=0;i<12;i++){var a=i*Math.PI/6;s+=P('M'+(cx+62*Math.cos(a)).toFixed(1)+','+(cy+62*Math.sin(a)).toFixed(1)+' L'+(cx+70*Math.cos(a)).toFixed(1)+','+(cy+70*Math.sin(a)).toFixed(1),'ln');}
+ s+=P('M'+cx+','+cy+' L'+cx+','+(cy-52),'ln')+P('M'+cx+','+(cy-72)+' A72,72 0 0 1 '+(cx+36)+','+(cy-62.4)+' L'+cx+','+cy+' Z','fa" style="opacity:.55');
+ s+=T(cx,cy+108,'5 phút / ngày','ta','middle',18);
+ var L=[['ĐỌC Δp','kèm tải lò lúc đọc'],['KIỂM XẢ BỤI','phễu LUÔN RỖNG'],['NGHE & NHÌN','tiếng rít, vệt bụi mối hàn'],['LIẾC THIẾT BỊ SAU','túi vải rũ dày bất thường?'],['GHI NHẬT KÝ','cả năm mục, một dòng']];
+ L.forEach(function(l,i){var y=14+i*80;s+=R(206,y,264,68,i==0?'ba':'bx',10)+N(226,y+24,i+1)+T(246,y+29,l[0],'ta',null,15)+T(222,y+54,l[1],null,null,13);});
+ s+=TL(14,300,['Δp trôi dần lên:','đóng bám','Δp tụt đột ngột:','thủng hoặc hở'],null,null,14,21);
+ return svg(s);};
+F.daily_cap='Chẩn đoán chuỗi luôn đi từ thượng nguồn — túi vải rũ dày nhiều khi là do cyclone phía trước đang nhả.';
+/* 16 — chẩn đoán */
+F.diag=function(){var s='',L=[['Bụi ra ↑ · Δp bình thường','RÒ KHÍ ĐÁY → soi đáy trước','br'],['Bụi ra ↑ · Δp ↓','Đường tắt to: thủng vách, cửa thăm hở, vortex finder mòn','bx'],['Bụi ra ↑ · Δp ↑','NGHẸT: côn bết, phễu đầy dâng ngược','bx'],['Δp ↑ dần nhiều ngày','Đóng bám tiến triển → xếp lịch vệ sinh','bx'],['Kém từ ngày đầu','Nghi THIẾT KẾ → tính lại theo hồ sơ hoàn công','bx']];
+ s+=T(14,24,'TRIỆU CHỨNG','tm',null,13)+T(200,24,'NGHI ÁN','tm',null,13);
+ L.forEach(function(l,i){var y=36+i*72;s+=R(10,y,176,62,l[2]=='br'?'br':'ba',10)+TL(20,y+26,l[0].split(' · '),'tb',null,14,19)+A(188,y+31,198,y+31,'la');
+  var w=l[1].length>34?[l[1].slice(0,l[1].lastIndexOf(' ',34)),l[1].slice(l[1].lastIndexOf(' ',34)+1)]:[l[1]];s+=R(200,y,270,62,l[2],10)+TL(212,y+(w.length>1?26:36),w,l[2]=='br'?'tr':null,null,14,19);});
+ s+=T(14,H-8,'triệu chứng + đồng hồ + vân tay gốc = chẩn đoán','ta',null,14);
+ return svg(s);};
+F.diag_cap='“Δp đẹp” không phải bằng chứng vô tội — lượng rò đủ giết hiệu suất gần như không làm Δp nhúc nhích.';
+/* 17 — bảo trì */
+F.maint=function(){var cx=140,y0=70,D=120,h1=95,h2=150,c=cyc(cx,y0,D,h1,h2,{inl:50}),s=c.s;
+ s+=P('M'+(c.xL-12)+','+(y0-8)+' L'+(c.xR+12)+','+(y0-8)+' L'+(c.xR+12)+','+(c.y1+4)+' L'+(cx+c.q+12)+','+(c.y2+6),'lm');
+ s+=P('M'+c.xR+','+c.y1+' L'+(cx+c.q)+','+c.y2+' M'+c.xL+','+c.y1+' L'+(cx-c.q)+','+c.y2,'la" style="stroke-width:7;opacity:.8');
+ s+=C(cx,c.y2+26,22,'lr');
+ s+=N(cx-44,c.y2+28,1,'fr')+N(c.xL-18,c.y1+50,2)+N(c.xR+30,y0+30,3,'fm');
+ var L=[['1 · VÙNG ĐÁY','hàng tuần – hàng tháng',['khe hở cánh van khóa khí,','roăng bích phễu, báo mức'],'br','tr'],['2 · VÙNG MÒN','6–12 tháng',['đo dày siêu âm điểm đánh','dấu; ngoại suy tốc độ mòn'],'ba','ta'],['3 · VÙNG VỎ','theo mùa',['bảo ôn kín — điểm lạnh','là điểm ngưng, điểm bết'],'bx','tb']];
+ L.forEach(function(l,i){var y=14+i*118;s+=R(250,y,220,106,l[3],10)+T(264,y+26,l[0],l[4],null,15)+T(264,y+48,l[1],'tm',null,13)+TL(264,y+72,l[2],null,null,13,18);});
+ s+=T(14,H-8,'Sửa xong: đo lại 1 điểm Δp đối chiếu vân tay','ta',null,14);
+ return svg(s);};
+F.maint_cap='Ba vùng theo thứ tự ưu tiên — van khóa khí là chi tiết động duy nhất và mòn thật.';
+/* 18 — bụi cháy nổ */
+F.dust=function(){var s='',cx=165,cy=150;
+ s+=P('M'+cx+','+(cy-100)+' L'+(cx+105)+','+(cy+70)+' L'+(cx-105)+','+(cy+70)+' Z','la');
+ s+=C(cx,cy+12,34,'br')+T(cx,cy+20,'NỔ','tr','middle',18);
+ s+=T(cx,cy-110,'Bụi hữu cơ mịn','tb','middle',14)+TL(cx+108,cy+90,['Nguồn lửa','/ tàn lửa'],'tb','middle',14,18)+TL(cx-108,cy+90,['Không gian','kín'],'tb','middle',14,18);
+ s+=T(cx,cy+92,'lơ lửng đủ nồng độ','tm','middle',13);
+ var hx=395,hy=80;s+=P('M'+(hx-50)+','+hy+' L'+(hx+50)+','+hy+' L'+(hx+12)+','+(hy+90)+' L'+(hx-12)+','+(hy+90)+' Z','ln');
+ s+=P('M'+(hx-34)+','+(hy+40)+' L'+(hx+34)+','+(hy+40)+' L'+(hx+12)+','+(hy+90)+' L'+(hx-12)+','+(hy+90)+' Z','dust" style="opacity:.6');
+ s+=C(hx,hy+66,6,'fr')+TL(hx,hy-30,['tàn lửa ủ','trong phễu'],'tr','middle',13,16);
+ s+=TL(320,206,['Phễu XẢ LIÊN TỤC —','không dùng làm kho'],'ta',null,14,19);
+ s+=R(10,274,460,132,'bx',12)+T(26,302,'HÔ HẤP — khẩu trang lọc hạt đúng cấp','ta',null,15);
+ s+=TL(26,328,['Tro biomass giàu silica tinh thể: bệnh nghề nghiệp dài hạn.','Vệ sinh: làm ẨM hoặc hút kín —','KHÔNG thổi khí nén vào đống bụi khô.'],null,null,14,22);
+ return svg(s);};
+F.dust_cap='Đặc trưng nổ (áp suất nổ tối đa, tốc độ tăng áp) phải tra cho từng loại bụi — Perry’s [4].';
+/* 19 — không gian hạn chế */
+F.space=function(){var cx=200,y0=110,D=120,h1=80,h2=130,c=cyc(cx,y0,D,h1,h2,{inl:70}),s=c.s;
+ s+=R(c.xL-50,y0-6,8,64,'fa')+T(c.xL-46,y0-14,'BỊT MÙ','ta','middle',13);
+ s+=R(cx+60,y0-82,8,40,'fa')+P('M'+cx+','+(y0-28)+' L'+cx+','+(y0-62)+' L'+(cx+120)+','+(y0-62),'ln')+T(cx+64,y0-90,'BỊT MÙ','ta','middle',13);
+ s+=P('M'+(cx-34)+','+(c.y1+50)+' Q'+cx+','+(c.y1+22)+' '+(cx+34)+','+(c.y1+50),'la" style="stroke-width:5');
+ s+=P('M'+(cx-34)+','+(c.y1+50)+' L'+(cx-c.q-2)+','+(c.y2-6)+' L'+(cx+c.q+2)+','+(c.y2-6)+' L'+(cx+34)+','+(c.y1+50)+' Z','dust" style="opacity:.55');
+ s+=AP('M'+(c.xR+70)+','+(c.y1+88)+' L'+(c.xR-24)+','+(c.y1+56),'ln','s2l');
+ s+=TL(c.xR+16,c.y1+104,['phá vòm TỪ NGOÀI','bằng sào — không','đứng dưới bụi treo'],'ta',null,13,17);
+ s+=TL(c.xL-118,c.y1+50,['Vòm bụi','treo'],'tr',null,14,18);
+ s+=TL(c.xR+30,y0+20,['LOTO:','quạt · van khóa khí','· sưởi phễu'],'tr',null,13,17);
+ s+=R(10,366,460,50,'bx',10)+TL(20,386,['KHÔNG GIAN HẠN CHẾ: giấy phép, đo khí, người canh, dây cứu','Damper đóng KHÔNG phải cô lập — bịt mù cả hai đầu khí'],null,null,13,20);
+ return svg(s);};
+F.space_cap='Thân cyclone và phễu là không gian hạn chế đúng nghĩa đen; mặt thân khi vận hành nóng hàng trăm độ.';
+/* 20 — vận hành 5 điều */
+F.rules=function(){var s='',L=[['MỘT','Phễu không phải kho','xả liên tục: mồi cháy · tải sập vòm · rò'],['HAI','Không mở cửa thăm khi quạt chạy','âm áp biến cửa mở thành họng hút'],['BA','Thông vòm bằng sào, từ ngoài','đứng chếch — không tay, không chui'],['BỐN','LOTO motor trước van khóa khí','van cánh quay = máy cắt ngón tay'],['NĂM','Việc nóng theo giấy phép','làm sạch bụi · che chắn · trực cứu hỏa']];
+ L.forEach(function(l,i){var y=10+i*80;s+=R(10,y,460,70,i==3||i==1?'br':'bx',12)+N(36,y+35,i+1,i==3||i==1?'fr':'fa')+T(60,y+28,l[0]+' · '+l[1],i==3||i==1?'tr':'ta',null,15)+T(60,y+52,l[2],null,null,13);});
+ return svg(s);};
+F.rules_cap='Năm điều dán ở chân thiết bị, ôn lại mỗi kỳ huấn luyện.';
+
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={
+ '__title':'p',
+ 'Cyclone — tách bụi bằng vòng xoáy, không cần điện lọc':'p',
+ 'Khung số EPA':'epa',
+ 'Đường kính cắt d₅₀ — "thước đo" của cyclone':'d50',
+ 'Hình học chuẩn và Δp':'geo',
+ 'Kẻ thù thầm lặng: RÒ KHÍ ĐÁY':'leak',
+ 'Trình tự thiết kế':'steps',
+ 'Chi tiết chống mòn – tắc':'wear',
+ 'Multicyclone':'multi',
+ 'Ứng dụng "đúng vai"':'roles',
+ 'Ranh giới nói thẳng với khách':'limits',
+ 'Liên kết bài học':'links',
+ 'Trước khi chạy':'pre',
+ 'Chạy thử':'run',
+ 'Hồ sơ':'docs',
+ 'Theo dõi hằng ngày':'daily',
+ 'Chẩn đoán sự cố':'diag',
+ 'Bảo trì':'maint',
+ 'Bụi — cháy nổ và hô hấp':'dust',
+ 'Không gian và cơ khí':'space',
+ 'Vận hành':'rules'
+};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+if(typeof SL2_ILL!=='undefined')SL2_ILL.k02=out;
+})();
 </script>
 </body>
 </html>
