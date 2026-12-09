@@ -6502,5 +6502,548 @@ var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:t
 SL2_ILL.k10=out;
 })();
 </script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-11 SCR (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg,cross=G.cross;
+function cat(x,y,w,h){var s=R(x,y,w,h,'ba',2);for(var i=1;i<12;i++)s+=P('M'+(x+i*w/12)+','+y+' L'+(x+i*w/12)+','+(y+h),'la" style="stroke-width:1');return s;}
+var F={};
+F.title=function(){var s=R(150,20,180,360,'ln" style="fill:rgba(22,34,46,.75)',4);
+ s+=P('M160,80 L320,80','la');for(var i=0;i<6;i++)s+=A(170+i*28,82,170+i*28,100,'la');s+=R(330,66,30,28,'ba',4)+T(368,86,'AIG · NH₃','ta',null,13);
+ s+=cat(160,150,160,40)+cat(160,220,160,40)+R(160,290,160,40,'lm',2);
+ s+=T(340,175,'tầng xúc tác','ta',null,13)+T(340,245,'tầng xúc tác','ta',null,13)+T(340,315,'tầng TRỐNG','tm',null,13);
+ s+=AP('M240,6 L240,18','ln','s2l')+T(252,14,'khói NOx 300–400 °C','tm',null,12);
+ s+=AP('M240,380 L240,410','ln','s2l')+T(252,404,'N₂ + H₂O','ta',null,13);
+ return svg(s);};
+F.title_cap='SCR: phun NH₃ qua giàn AIG rồi cho khói đi qua các tầng xúc tác.';
+F.intro=function(){var s=K.note(10,70,['NOx sinh trong MỌI ngọn lửa — kẻ địch không','nằm trong nhiên liệu mà nằm trong ngọn lửa'],'bx');
+ s+=R(10,90,460,64,'ba',10)+T(240,128,'4NO + 4NH₃ + O₂ → 4N₂ + 6H₂O','ta','middle',16);
+ s+=K.boxes([['SELECTIVE',['NH₃ chỉ phản ứng với','NOx, không cháy phí O₂']],['70–90%+',['với NH₃ gần đúng','tỷ lượng']]],2,166,84,'first');
+ s+=K.note(262,64,['Xúc tác V₂O₅–WO₃ trên nền TiO₂,','dạng tổ ong hoặc tấm'],'bx',12);
+ s+=K.note(336,72,['“Lấy độc trị độc”: hai khí độc bắt tay nhau','hóa thành nitơ và hơi nước'],'ba',13);
+ return svg(s);};
+F.intro_cap='Vua của làng khử NOx.';
+F.pos=function(){return svg(K.rows([['HIGH-DUST — sau economizer, 300–400 °C','đúng cửa sổ; xúc tác chịu tro mài — đa số nhiệt điện'],['TAIL-END — sau FGD, ~50–60 °C','phải HÂM LẠI lên 200–300 °C — tiền nhiên liệu vĩnh viễn'],['LÒ HƠI KCN — 180–250 °C','KẸT GIỮA hai cửa sổ → thường là SNCR']],10,96,[2],true)+K.note(318,90,['“Đặt SCR ở đâu” là câu hỏi NHIỆT','trước khi là câu hỏi mặt bằng'],'ba',14));};
+F.pos_cap='Vị trí thiết bị khử NOx bị trói bằng nhiệt độ.';
+F.win=function(){var s=T(10,26,'Cửa sổ nhiệt xúc tác V–W/Ti','ta',null,15),X0=20,X1=460,y=50;
+ s+=R(X0,y,120,44,'br',4)+R(140,y,200,44,'ba',4)+R(340,y,120,44,'br',4);
+ s+=T(80,y+28,'LẠNH','tr','middle',13)+T(240,y+28,'300–400 °C','ta','middle',15)+T(400,y+28,'NÓNG','tr','middle',13);
+ s+=T(140,y+64,'~280–300 °C','tm','middle',12)+T(340,y+64,'~420–450 °C','tm','middle',12);
+ s+=R(10,136,225,170,'bx',10)+TL(22,160,['PHÍA LẠNH','NH₃ + SO₃ → ABS','muối dẻo như mạch nha,','ngưng 200–270 °C, bịt','mao quản — CHỮA ĐƯỢC','nếu hâm đúng quy trình'],null,null,12,22).replace('<text','<text class="ta"');
+ s+=R(245,136,225,170,'br',10)+TL(257,160,['PHÍA NÓNG','THIÊU KẾT: mao quản','sập vĩnh viễn','NH₃ bị oxy hóa thành','chính NOx — không','kháng cáo'],'tr',null,12,22);
+ s+=K.note(318,90,['Liên động “NH₃ chỉ phun khi nhiệt ≥ ngưỡng”','đấu cứng — không phải ghi chú vận hành'],'ba',13);
+ return svg(s);};
+F.win_cap='Hai phía cửa sổ là hai kiểu chết khác hẳn nhau.';
+F.slip=function(){var X0=50,X1=290,Y0=240,Y1=40,s='';s+=P('M'+X0+','+Y1+' L'+X0+','+Y0+' L'+X1+','+Y0,'ln');
+ var xm=X0+(X1-X0)*.5;s+=P('M'+X0+','+Y0+' L'+xm+','+(Y1+50)+' Q'+(xm+40)+','+(Y1+20)+' '+X1+','+(Y1+14),'la');
+ s+=P('M'+X0+','+(Y0-4)+' L'+xm+','+(Y0-10)+' Q'+(xm+60)+','+(Y0-20)+' '+X1+','+(Y1+60),'lr');
+ s+=P('M'+xm+','+Y0+' L'+xm+','+Y1,'lm')+T(xm,Y0+18,'NSR = 1','tm','middle',12)+T(X1,Y0+18,'NSR →','tm','end',12);
+ s+=T(X0+8,Y1+8,'hiệu suất','ta',null,12)+T(X1,Y1+80,'slip','tr','end',12);
+ s+=R(306,40,164,90,'ba',10)+TL(318,64,['Chuẩn nghề:','slip dưới 2–5 ppm'],null,null,13,24).replace('<text','<text class="ta"');
+ s+=K.boxes([['NH₃ ô nhiễm',['có mùi']],['ABS',['bám air heater']],['Tro có mùi',['bị trả về']]],3,266,72,[0,1,2]);
+ s+=K.note(348,60,['Một đường slip, ba cửa thiệt'],'br',14);
+ return svg(s);};
+F.slip_cap='Chữ U quá liều của giáo trình có tên riêng: NH₃ slip (hình định tính).';
+F.src=function(){return svg(K.cols([['NH₃ KHAN','bồn áp lực',['rẻ nhất mỗi kg','hồ sơ an toàn','NẶNG NHẤT','rò = SƠ TÁN','(khung RMP)']],['NƯỚC AMONIAC','19–25%',['rủi ro giảm chục','lần; chở 75–80%','nước, cần hóa hơi','MẶC ĐỊNH SVWS']],['URÊ','hạt rắn',['hiền như phân','bón, hòa thành','dung dịch','']]],1,['Chọn nguồn = AN TOÀN × GIÁ × CỠ'],'ba').replace(/class="br"/,'class="ba"'));};
+F.src_cap='Ba nguồn NH₃ — học thuộc cả ba vì đi khảo sát sẽ gặp đủ.';
+F.steps=function(){return svg(K.list([['1 · Hồ sơ NOx nhiều chế độ tải','đường nhiệt–tải quyết tất'],['2 · Hiệu suất → NSR ~0,8–1,0','+ trần slip hợp đồng'],['3 · VỊ TRÍ theo bài nhiệt','high-dust / tail-end / SNCR'],['4 · THỂ TÍCH XÚC TÁC','space velocity thấp bất thường = chào thiếu'],['5 · 2–3 tầng + MỘT TẦNG TRỐNG','dự phòng khi chuẩn siết, xúc tác già'],['6–8 · AIG, hệ NH₃, liên động','phân phối đều, an toàn, nhiệt']],'Tám bước — thiết kế và chấm thầu',[3]));};
+F.steps_cap='Dùng cho cả thiết kế lẫn chấm thầu hộ chủ đầu tư.';
+F.det=function(){return svg(K.list([['BẢO VỆ CỬA SỔ NHIỆT','liên động đấu cứng, bypass thử thật'],['CHỐNG BỤI CHO TỔ ONG','vách hướng dòng, lưới vật lạ, sootblower'],['PITCH tổ ong','bụi: 6–7 mm · sạch: 3–4 mm'],['VAN NHÁNH AIG','chỉnh được và KHÓA được sau tuning'],['LẤY MẪU LƯỚI vào–ra','chừa từ đầu — đục sau đắt mười lần'],['ĐƯỜNG NH₃','cấm đồng thau; van chặn kép + xả về tháp hấp thụ']],null,[0,2]));};
+F.det_cap='Sáu chi tiết đúc từ hồ sơ hỏng hóc ngành.';
+F.apps=function(){return svg(K.rows([['NHIỆT ĐIỆN – XI MĂNG – THÉP','SCR high-dust; SVWS: chấm thầu, thay xúc tác 3–5 năm'],['ĐỐT RÁC','tail-end, hoặc SNCR urê (an toàn khu dân cư)'],['LÒ HƠI – LÒ DẦU KCN','đốt cải tiến trước, SNCR +30–50%, SCR cuối'],['ĐỘNG CƠ – MÁY PHÁT','khói 350–450 °C đúng cửa sổ']],10,72,[2])+K.note(340,66,['Tư vấn ĐÚNG THỨ TỰ: chỉnh lửa trước,','phun urê sau, xúc tác cuối cùng'],'ba',13));};
+F.apps_cap='Bản đồ ứng dụng NOx theo phân khúc.';
+F.pick=function(){return svg(K.cols([['ĐỐT CẢI TIẾN','tại gốc',['cắt 30–60%','không hóa chất','OPEX ~0','LUÔN làm trước']],['SNCR','900–1.050 °C',['30–50%','NSR 1,5–2+','CAPEX thấp nhất','cửa sổ trôi']],['SCR','xúc tác',['70–90%+','slip dưới 5 ppm','NSR ~1','CAPEX cao nhất']]],-1,['Mọi phần trăm cắt ở gốc làm hai cột','sau nhỏ đi theo'],'ba'));};
+F.pick_cap='Bảng chốt làng DeNOx — ba cột.';
+F.links=function(){return svg(K.hub('KT-11','SCR',[['KT-01',['HẠ ↔ GIỮ nhiệt:','hai mặt một đồng xu']],['KT-05',['nhạy tính khí:','đổi nhiên liệu = bệnh']],['KT-08 / KT-10',['SO₃: ABS, điểm','sương, DSI — ba vai']],['Chữ U',['NH₃ slip: chữ U vẽ','tinh vi nhất']]],'thứ tự chuỗi là định mệnh hóa học'));};
+F.links_cap='Nút giao của bài trong giáo trình.';
+F.pre=function(){return svg(K.rows([['LỚP CƠ — soi TẦNG XÚC TÁC','module khít, nêm chèn đủ, lưới sạch, ảnh khai sinh'],['LỚP HÓA — hệ NH₃','thử kín bằng khí trơ TRƯỚC; detector; vòi rửa mắt'],['LỚP LIÊN ĐỘNG','NHIỆT THẤP → CHẶN NH₃: hạ ngưỡng giả lập, nhìn van đóng']],10,96,[2],true)+K.note(318,90,['Khe giữa module = đường khói trốn vé','(khe hở chu vi KT-09, phiên bản tổ ong)'],'bx',13));};
+F.pre_cap='Nghiệm thu SCR ba lớp: cơ – hóa – liên động.';
+F.run=function(){return svg(K.list([['ĐO NỀN chưa phun','bản đồ NOx LƯỚI cửa vào = đề bài'],['TUNING AIG','chỉnh van nhánh đến khi bản đồ ra PHẲNG ±10–15%'],['KHÓA + NIÊM van','bảng chỉnh = vân tay quý nhất'],['ĐƯỜNG CONG NSR','ghi hiệu suất + slip từng bậc — chốt dưới ranh'],['THỬ BIÊN TẢI','tải thấp: liên động nhiệt–NH₃ ra tay']],'Lễ TUNING AIG',[1]));};
+F.run_cap='Nghi thức phân-phối-đều lớn nhất giáo trình.';
+F.docs=function(){return svg(K.boxes([['1 · Hồ sơ XÚC TÁC',['pitch, thể tích, K₀']],['2 · Bản đồ + bảng AIG',['đã niêm']],['3 · Đường cong NSR',['chữ U riêng của hệ']],['4 · Liên động + detector',['bộ giấy sinh tử']],['5 · Đo nghiệm thu',['ba chữ ký điều kiện']],['6 · Hồ sơ hệ NH₃',['quy trình nạp bồn']],['7 · KHỞI ĐỘNG–DỪNG',['xuyên vùng ABS']],['8–9 · Mẫu xúc tác, sổ',['hoạt tính dưới 70% K₀']]],2,10,84,[0]));};
+F.docs_cap='Không có K₀ thì sau ba năm không ai nói được xúc tác còn bao nhiêu phần đời.';
+F.day=function(){return svg(K.list([['NHIỆT TẦNG XÚC TÁC','đọc đầu tiên; ghi SỐ GIỜ LẠNH'],['NOx RA + hiệu suất','trượt đều: già; trượt đột ngột: van, phân tích'],['NSR tính toán','NSR leo mà hiệu suất đứng → chẩn đoán'],['SLIP','kim pháp lý + kim quan hệ với kíp lò'],['Δp TẦNG','leo: tro / ABS — sootblower chạy thật chưa?']],'“Cửa sổ trước, liều lượng sau”',[0]));};
+F.day_cap='Y bạ SCR mỗi ca — năm kim.';
+F.diag=function(){return svg(K.rows([['HIỆU SUẤT TỤT + NSR phải tăng','xúc tác GIÀ → đo K: thêm tầng trống hay thay'],['TỤT KHÔNG ĐỀU THEO VÙNG','AIG trôi chỉnh / dòng khói đổi → tuning lại'],['Δp TĂNG + nhiệt gần biên dưới','ABS → hâm nóng; không hồi: tro đóng cứng'],['SLIP TĂNG + hiệu suất đẹp','nghi ĐO trước: phân tích lệch, nhánh AIG kẹt mở'],['NOx VÀO ĐỔI HẲN MỨC','chuyện ngọn lửa — báo kíp lò']],10,74,[0]));};
+F.diag_cap='Đừng bù mãi bằng NSR: tiền NH₃ + ba cửa thiệt slip đắt hơn tầng xúc tác.';
+F.maint=function(){return svg(K.cols([['VÒNG NGẮN','tuần–tháng',['sootblower','detector NH₃','lọc đường NH₃','hiệu chuẩn NOx']],['VÒNG GIỮA','kỳ dừng ngắn',['soi mặt tầng','HÚT, không chọc','RÚT MODULE','MẪU đo K']],['VÒNG DÀI','năm',['thử lại TOÀN','BỘ liên động','']]],1,['Đường K theo năm = la bàn chiến lược xúc','tác: kế hoạch thêm/thay tầng trình chủ','đầu tư ba năm trước khi cần'],'ba'));};
+F.maint_cap='Ba vòng + một nghi thức riêng của nghề xúc tác.';
+F.nh3=function(){var s=K.note(10,70,['NH₃ là hóa chất “trung thực”: mũi bắt từ vài','ppm — nhưng đừng để sự trung thực ru ngủ'],'ba');
+ s+=K.boxes([['NH₃ KHAN',['đám mây độc theo gió:','vùng cách ly, còi, ống','gió, tập trung NGƯỢC gió']],['NƯỚC AMONIAC',['khay chống tràn, vòi','rửa mắt 10 giây, mặt nạ','phin NH₃, hai người']]],2,92,116,[0]);
+ s+=K.note(220,90,['Khác H₂S của KT-07: H₂S đánh lừa khứu giác,','NH₃ báo trước — vẫn phải đủ bộ phòng hộ'],'bx',12);
+ return svg(s);};
+F.nh3_cap='Hồ sơ an toàn SCR xoay quanh một cái tên: amoniac.';
+F.hot=function(){return svg(K.rows([['NGUỘI LÂU','đo nhiệt bề mặt VÀ nhiệt khí trước khi vào'],['BỤI XÚC TÁC chứa VANADI','khẩu trang lọc hạt; cấm thổi khí nén vào tổ ong'],['NH₃ TỒN sau AIG','thông gió + đo; cô lập bằng BỊT MÙ'],['SOOTBLOWER','LOTO cả hơi lẫn điện trước vùng hành trình']],10,90,[1,2]));};
+F.hot_cap='SCR sống ở 300–400 °C giữa đường khói.';
+F.rules=function(){return svg(K.list([['MỘT · Không phun NH₃ dưới ngưỡng nhiệt','liên động an toàn kép: xúc tác VÀ người'],['HAI · Nạp bồn NH₃: hai người','detector chạy, kịch bản rò mở sẵn'],['BA · Can thiệp đường NH₃','cô lập kép + xả về tháp hấp thụ, KHÔNG xả trời'],['BỐN · Chạy qua vùng ABS theo quy trình','ghi SỔ GIỜ LẠNH'],['NĂM · Đổi NHIÊN LIỆU báo kíp SCR','NOx, SO₃, độc tố xúc tác cùng đổi']],null,[0]));};
+F.rules_cap='Khép bộ sưu tập điều răn của chương.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','SCR — khử NOx bằng xúc tác, "vua" của DeNOx':'intro','Vị trí chuỗi':'pos','Cửa sổ nhiệt — trái tim của SCR':'win','NH₃ slip — "con dao hai lưỡi" của liều':'slip','Nguồn NH₃ — ba lựa chọn':'src','Trình tự thiết kế/chấm thầu':'steps','Chi tiết sống còn':'det','Ứng dụng theo phân khúc':'apps','SCR – SNCR – đốt cải tiến: bảng chốt':'pick','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử có tải':'run','Hồ sơ':'docs','Theo dõi hằng ngày':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','NH₃ — hóa chất trung tâm':'nh3','Nhiệt và không gian':'hot','Vận hành':'rules'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k11=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-12 Than hoạt tính pha khí (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg,cross=G.cross;
+/* giường than: hạt chấm trong khung */
+function bed(x,y,w,h,cls){var s=R(x,y,w,h,cls||'ln',3);for(var r=0;r<Math.floor(h/12);r++)for(var c=0;c<Math.floor(w/14);c++)s+=C(x+8+c*14+(r%2?6:0),y+7+r*12,3,'fm');return s;}
+var F={};
+F.title=function(){var s=R(140,40,200,330,'ln" style="fill:rgba(22,34,46,.75)',6);
+ s+=bed(160,150,160,110,'la');s+=P('M160,262 L320,262','lm')+T(240,290,'giường than 0,5–1 m','ta','middle',13);
+ s+=AP('M60,330 L140,330','ln','s2l')+T(14,318,'khí VOC','tm',null,13);
+ s+=AP('M240,40 L240,10','ln','s2l')+T(252,26,'khí sạch','ta',null,13);
+ s+=TL(20,90,['VOC không','phân cực:','toluen, xylen,','dung môi sơn'],'tm',null,12,18);
+ s+=T(240,400,'10–20 g VOC / 100 g than','ta','middle',14);
+ return svg(s);};
+F.title_cap='“Bọt biển phân tử” hút VOC và mùi thẳng từ dòng khí.';
+F.intro=function(){var s=K.note(10,70,['Lực Van der Waals giữ phân tử VOC trên vách','mao quản — khí sạch đi tiếp'],'ba');
+ s+=K.boxes([['THÁP DÙNG MỘT LẦN',['no thì đổi cả khối —','mùi và VOC nhỏ,','bài SVWS hằng tuần']],['HỆ TÁI SINH',['2–3 giường thay phiên:','hút ↔ nhả bằng hơi —','thu hồi dung môi']]],2,92,116,[0]);
+ s+=K.note(222,64,['10–20 g VOC / 100 g than: một tấn than','“nuốt” trăm ký dung môi trước khi no'],'bx',13);
+ s+=K.note(300,70,['Than chứa đầy dung môi là khối NHIÊN LIỆU','— CHÁY TẦNG THAN đứng đầu hồ sơ an toàn'],'br',13);
+ return svg(s);};
+F.intro_cap='Than pha khí gánh phần VOC mà tháp rửa bó tay.';
+F.pos=function(){return svg(K.chain([['Lọc bụi','F7–F8'],['Tách giọt','KT-09'],['Gia nhiệt','hạ RH'],['THAN','cuối và sạch']],3,30)+K.rows([['MỘT · CUỐI VÀ SẠCH','bụi bịt mao quản; RH trên ~50% → dung lượng rơi'],['HAI · TRẦN NỒNG ĐỘ','pha loãng dưới 25% LEL trước giường than'],['BA · THU GOM, không phá hủy','than no là “kho dung môi di động” — phải có đường đi']],150,84,[2]));};
+F.pos_cap='Ba nguyên tắc đọc ra từ vị trí tháp than trong chuỗi.';
+F.iso=function(){var X0=50,X1=250,Y0=200,Y1=40,s='';s+=P('M'+X0+','+Y1+' L'+X0+','+Y0+' L'+X1+','+Y0,'ln');
+ s+=P('M'+X0+','+Y0+' Q'+(X0+50)+','+(Y1+20)+' '+X1+','+(Y1+10),'la')+P('M'+X0+','+Y0+' Q'+(X0+60)+','+(Y1+80)+' '+X1+','+(Y1+70),'lr');
+ s+=T(X1,Y1+6,'30 °C','ta','end',12)+T(X1,Y1+90,'50 °C','tr','end',12)+T(X1,Y0+18,'nồng độ →','tm','end',11)+T(X0+6,Y1-8,'dung lượng','tm',null,11);
+ s+=R(270,40,200,160,'ba',10)+TL(282,64,['50 °C so 30 °C:','mất 1/3 dung lượng','','VÙNG VÀNG','30–40 °C'],null,null,13,24).replace('<text','<text class="ta"');
+ s+=K.rows([['MTZ — sóng hấp phụ dọc giường','giường sâu 0,5–1 m · vận tốc mặt 0,2–0,5 m/s'],['BREAKTHROUGH bên khí: giờ và phút','LỊCH thay từ cân bằng vật chất, không chờ ngửi']],226,84,[1]);
+ return svg(s);};
+F.iso_cap='Đẳng nhiệt – MTZ – breakthrough của NC-12, chuyển sang pha khí (đường cong định tính).';
+F.heat=function(){var s=K.note(10,60,['Hấp phụ TỎA NHIỆT — cội nguồn hồ sơ cháy'],'ba',15);
+ s+=K.boxes([['MỘT',['khí vào quá đậm','(chuẩn 25% LEL)']],['HAI',['dòng khí DỪNG','khi đang hút dở']],['BA',['KETONE: MEK,','cyclohexanone']]],3,82,84,[2]);
+ var y=190,L=['điểm nóng','desorb VOC','gặp O₂','oxy hóa'];
+ L.forEach(function(l,i){var x=20+i*115;s+=R(x,y,100,40,i==3?'br':'bx',6)+T(x+50,y+25,l,i==3?'tr':'ta','middle',13);if(i<3)s+=A(x+100,y+20,x+115,y+20,'ln','s2l');});
+ s+=P('M420,232 Q420,262 240,262 Q70,262 70,232','lr','s2r')+T(240,280,'điểm nóng lan — âm ỉ KHÔNG khói nhiều giờ','tr','middle',12);
+ s+=K.note(300,90,['Đầu đo nhiệt TRONG giường + báo chênh nhiệt;','CO detector sau giường = báo cháy sớm nhất'],'bx',13);
+ return svg(s);};
+F.heat_cap='Vòng xoáy điểm nóng — học để kính nể, không để sợ.';
+F.regen=function(){return svg(K.chain([['HÚT','giường A'],['NHẢ','hơi ~100–140 °C'],['SẤY','khí nóng'],['NGUỘI','rồi hút lại']],1,30)+K.rows([['Hơi + VOC → NGƯNG TỤ → DECANTER','dung môi thu lại bán được / tái dùng'],['3–5 kg hơi / kg dung môi','hoàn vốn = giá hơi so giá dung môi'],['GIỚI HẠN: acetone, methanol','tan vô hạn → decanter bất lực'],['Than già dần theo trăm chu kỳ','vẫn có lịch thay than TỔNG']],150,64,[0]));};
+F.regen_cap='Chu trình bốn nhịp hút – nhả – sấy – nguội của hệ hai giường.';
+F.design=function(){return svg(K.list([['1 · HỒ SƠ KHÍ','tên hóa học, nồng độ, nhiệt + RH'],['2 · TIỀN XỬ','lọc F7–F8; gia nhiệt +5–10 °C nếu RH cao'],['3 · CHỌN THAN','than thường / than TẨM theo khí đích'],['4 · TIẾT DIỆN','vận tốc mặt 0,2–0,5 m/s · sâu 0,5–1 m'],['5 · KIỂM Δp','vào ngân sách quạt'],['6 · ĐỜI THAN','kg VOC/ngày ÷ (dung lượng × kg than)'],['7 · CƠ KHÍ CHO VIỆC THAY','cửa tháo, chỗ rút than, thùng đổi']],'Bảy bước tháp đổi-than',[5]));};
+F.design_cap='Đơn giản mà làm sai nhiều nhất vì tưởng đơn giản.';
+F.bid=function(){return svg(K.list([['1 · CHU KỲ','dung lượng LÀM VIỆC 8–15%, không phải lab'],['2 · HƠI','kg hơi/kg dung môi so dải 3–5'],['3 · DECANTER','toluen/xylen: được · acetone/IPA: không'],['4 · BỐN NHỊP','có nhịp SẤY và NGUỘI tử tế không'],['5 · AN TOÀN','đầu nhiệt, CO, LEL, van cô lập'],['6 · NƯỚC NGƯNG','về đâu — tải hữu cơ cho bể sinh học']],'Sáu câu chấm thầu hệ tái sinh',[0,4]));};
+F.bid_cap='Nghề đánh giá gói trong việc biết hỏi gì.';
+F.apps=function(){return svg(K.rows([['SƠN – IN – DUNG MÔI','lọc bụi sơn + than; hợp đồng thay than định kỳ'],['MÙI','than QUÉT sau tháp ướt KT-07; than tẩm theo khí'],['PHÒNG THÍ NGHIỆM – TỦ HÚT','hộp than sau tủ, đổi theo lịch'],['THU HỒI DUNG MÔI','hệ tái sinh hoàn vốn bằng dung môi thu lại']],10,64,[0])+K.note(306,80,['Vũ khí cạnh tranh: PHÉP TÍNH ĐỜI THAN ra giấy','— không phải bán cái thùng'],'ba',13));};
+F.apps_cap='Bốn cụm ứng dụng thật trong tệp khách SVWS.';
+F.myth=function(){return svg(K.rows([['MỘT · “Lắp than là hết mùi vĩnh viễn”','không nói đời than — tháp no ru ngủ'],['HAI · Than trị bách bệnh','H₂S/amin cần than tẩm'],['BA · Bỏ tiền xử','bụi sơn chết mao quản sau tuần lễ'],['BỐN · Quên RH','dung lượng còn nửa — sấy 5 °C cứu bài'],['NĂM · Than no vứt rác','tái kích hoạt 80–90% hoặc kênh nguy hại']],10,74,[0,1,2,3,4]));};
+F.myth_cap='Năm sai lầm, một mẫu số: coi than là cục đen giá rẻ thay vì thiết bị có vòng đời.';
+F.links=function(){return svg(K.hub('KT-12','Than pha khí',[['NT-40 / NC-12',['đẳng nhiệt–MTZ–','breakthrough lần ba']],['KT-07',['ướt ăn chất TAN,','than ăn KHÔNG TAN']],['KT-08',['than BỘT phun','dioxin/thủy ngân']],['KT-13',['than NHỐT, TO ĐỐT —','chung chuẩn 25% LEL']]],'bốn kim: Δp · nhiệt giường · nồng độ ra · CO'));};
+F.links_cap='Nút giao của bài trong giáo trình.';
+F.pre=function(){return svg(K.rows([['NẠP THAN','cân phiếu, gạt phẳng từng lớp, XẢ BỤI vài giờ'],['KIỂM KÍN','mặt bích, cửa thăm, roăng — chống khí đi tắt'],['AN TOÀN LẮP SẴN','đầu nhiệt, CO, van cô lập, LEL; mô phỏng 4 nhịp']],10,96,[2],true)+K.note(318,90,['“Đầy thùng” không phải đơn vị đo: thiếu 20%','khối lượng nhìn vẫn đầy'],'bx',13));};
+F.pre_cap='Nghiệm thu tháp than — ba mục không tắt được.';
+F.run=function(){return svg(K.list([['ĐO VÀO–RA','PID/FID + nhiệt + RH; hiệu suất nền 95–99%'],['VÂN TAY','Δp giường, chênh nhiệt nền'],['PHÂN BỐ','vận tốc vài điểm mặt ra'],['HỆ TÁI SINH','một chu kỳ 4 nhịp: cân dung môi thu'],['CHỐT HỢP ĐỒNG','lịch đo + lịch thay ngay buổi nghiệm thu']],'Ngày đầu LUÔN ĐẸP → dựng ĐƯỜNG CƠ SỞ',[0]));};
+F.run_cap='Chạy thử tháp than: dựng đường cơ sở, không phải khoe ngày đầu.';
+F.docs=function(){return svg(K.boxes([['1 · Phiếu THAN gốc',['chủng loại, lô, hoạt tính']],['2 · ĐỜI THAN tính',['ngày thay in đậm']],['3 · Đường cơ sở',['hiệu suất, Δp, ΔT']],['4 · Hồ sơ an toàn',['quy trình điểm nóng']],['5 · Hệ tái sinh',['4 nhịp + liên động']],['6 · Đường đi THAN NO',['ký lúc đầu đời']],['7 · Sổ serial + lịch',['số đo định kỳ']]],2,10,84,[1]));};
+F.docs_cap='Hồ sơ tháp than — bảy món gọn.';
+F.day=function(){return svg(K.list([['KIM 1 · Δp GIƯỜNG','leo: bụi lọt / than vụn · tụt: kênh tắt'],['KIM 2 · NHIỆT TRONG GIƯỜNG','nhích không lý do = báo cháy sớm'],['KIM 3 · CO SAU GIƯỜNG','mọi cú nhích là sự kiện'],['KIM 4 · NỒNG ĐỘ RA','thay khi chạm 70–80% chuẩn'],['LỊCH · ĐẾM NGÀY THAN','ngày chạy so đời than tính toán']],'Bốn kim + một lịch',[1]));};
+F.day_cap='Thiết bị không tự kêu thì con người phải tự đếm.';
+F.diag=function(){return svg(K.rows([['RA LEO SỚM hơn lịch','tải VOC vượt, RH cao, kênh tắt, lô than yếu'],['RA LEO ĐỘT NGỘT sau sự kiện','giường xáo (fluidize) hoặc bypass hở'],['Δp VỌT + ra vẫn đẹp','bụi bịt mặt giường — lọc trước thủng'],['ΔT TĂNG + CO NHÍCH','quy trình điểm nóng NGAY — cô lập'],['Dung môi thu tụt dần','than già / nhả non / decanter trôi']],10,74,[3]));};
+F.diag_cap='Mọi kết luận đối chiếu đủ cân bằng vật chất.';
+F.maint=function(){return svg(K.cols([['VÒNG NGẮN','tuần–tháng',['thay lọc trước','thử đầu nhiệt','+ CO','đo ra']],['THAY THAN','theo lịch',['tháo có hồ sơ','an toàn; cân ra','nạp + XẢ BỤI','đường cơ sở mới']],['VÒNG DÀI','năm',['soi ăn mòn đáy','hiệu chuẩn','PID/LEL/CO','rà cân bằng VOC']]],1,['Bảo trì tháp than, một nửa là','bảo trì phép tính'],'ba'));};
+F.maint_cap='Ba vòng, vòng nào cũng xoay quanh chữ THAY.';
+F.fire=function(){return svg(K.boxes([['PHÒNG TUYẾN THIẾT BỊ',['đầu nhiệt trong giường,','CO sau giường,','LEL — dưới 25% LEL']],['PHÒNG TUYẾN VẬN HÀNH',['không để dòng DỪNG,','không đón khí đậm bất','thường, kịch bản ketone']]],2,10,116,[0])+K.rows([['KHI BÁO ĐỘNG: CÔ LẬP hai đầu','bỏ đói oxy'],['KHÔNG MỞ BẤT KỲ CỬA NÀO','mở cửa cấp O₂ là thổi bùng'],['TRƠ HÓA N₂/CO₂ hoặc ngập nước','gọi cứu hỏa SỚM, khai đúng']],142,70,[1]));};
+F.fire_cap='Giường than no là khối nhiên liệu có sẵn mồi tự sinh.';
+F.tank=function(){var s=R(30,40,120,200,'ln',8)+bed(42,120,96,108,'la')+P('M60,40 L60,20 L120,20 L120,40','ln')+T(90,258,'O₂ tụt','tr','middle',14);
+ s+=R(180,40,290,200,'br',10)+TL(194,66,['Than HẤP PHỤ CHÍNH O₂ —','bồn kín vài ngày tự tụt','oxy xuống mức chết người,','KHÔNG CẦN khí độc nào','','Kể cả bồn “mới tháo hết than”'],'tr',null,13,24);
+ s+=K.rows([['KHÔNG GIAN HẠN CHẾ trọn thủ tục','đo O₂ liên tục, thông gió, giấy phép, canh cửa'],['THÁO THAN NO','PPE hô hấp, cấm lửa, không xúc khô tung bụi']],272,62,[0]);
+ return svg(s);};
+F.tank_cap='Thiết bị càng hiền, thủ tục càng không được hiền.';
+F.src=function(){return svg(K.rows([['KHÍ NGUỒN VOC','benzen trong hồ sơ = nâng cấp kiểm soát; quét PID'],['CHUẨN 25% LEL','mọi đường tắt nồng độ có liên động + báo động'],['HƠI + DECANTER','an toàn hơi; kho dung môi: nối đất trước, rót sau'],['NƯỚC NGƯNG','nhãn, đường riêng về NT, báo tải bể sinh học']],10,90,[2]));};
+F.src_cap='Lớp nguy thứ ba: dòng khí và chu trình hơi.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','Hấp phụ than pha khí — "bọt biển" cho VOC và mùi':'intro','Vị trí chuỗi':'pos','Đẳng nhiệt, MTZ và breakthrough — ôn NC-12 sang pha khí':'iso','Nhiệt hấp phụ — mặt tối phải kính nể':'heat','Tái sinh hơi nước — vòng kín thu hồi':'regen','Thiết kế tháp than dùng một lần (bài SVWS hằng tuần)':'design','Hệ tái sinh (nét chấm thầu)':'bid','Ứng dụng SVWS':'apps','Sai lầm thị trường cần tránh':'myth','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử':'run','Hồ sơ':'docs','Theo dõi':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Cháy tầng than — rủi ro số một':'fire','Bồn than kín':'tank','Khí nguồn và tái sinh':'src'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k12=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-13 Oxy hóa nhiệt TO (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg;
+/* ngọn lửa burner tại x,y hướng phải */
+function flame(x,y,s){s=s||1;return P('M'+x+','+(y-10*s)+' Q'+(x+30*s)+','+(y-14*s)+' '+(x+48*s)+','+y+' Q'+(x+30*s)+','+(y+14*s)+' '+x+','+(y+10*s)+' Z','lr')+P('M'+x+','+(y-5*s)+' Q'+(x+18*s)+','+(y-6*s)+' '+(x+28*s)+','+y+' Q'+(x+18*s)+','+(y+6*s)+' '+x+','+(y+5*s)+' Z','la');}
+var F={};
+F.title=function(){var s=R(120,130,260,110,'ln" style="fill:rgba(22,34,46,.75)',14)+R(108,165,14,40,'bx',3)+flame(124,185,1.3);
+ s+=P('M200,150 L200,190 M260,180 L260,220 M320,150 L320,190','lm');
+ s+=T(250,120,'BUỒNG ĐỐT 760–870 °C','ta','middle',14)+T(250,262,'lưu 0,5–1 giây · đủ O₂ · đủ xoáy','tm','middle',12);
+ s+=AP('M20,185 L106,185','ln','s2l')+T(20,172,'khí VOC','tm',null,13);
+ s+=P('M380,185 L420,185 L420,60','ln')+AP('M420,60 L420,30','ln','s2l')+T(410,24,'CO₂ + H₂O','ta','end',13);
+ s+=R(20,300,440,70,'ba',10)+T(240,330,'DRE 98–99,99%','ta','middle',16)+T(240,354,'phá hủy vĩnh viễn — không than no, không nước thải','tm','middle',12);
+ return svg(s);};
+F.title_cap='TO xử tử phân tử VOC thành CO₂ và H₂O.';
+F.intro=function(){var s=K.boxes([['KT-12 · THAN',['NHỐT phân tử VOC —','chất ô nhiễm còn đó']],['KT-13 · TO',['XỬ TỬ: 760–870 °C,','0,5–1 giây → CO₂ + H₂O']]],2,10,96,'first');
+ s+=K.note(118,64,['DRE 98–99,99% — con số than hay tháp rửa','không dám hứa với hỗn hợp VOC tạp'],'ba',13);
+ s+=T(10,212,'Hai cái giá của công lý','ta',null,15);
+ s+=K.rows([['NHIÊN LIỆU','giữ cả dòng khí gần 800 °C = đốt tiền gas'],['HỒ SƠ AN TOÀN','đốt có chủ đích dòng khí cháy được — NFPA 86']],226,64,[1]);
+ s+=K.note(370,40,['TO THẲNG làm nền · biến thể hồi nhiệt RTO: KT-14'],'bx',12);
+ return svg(s);};
+F.intro_cap='“Tòa án tối cao” của VOC.';
+F.gates=function(){return svg(K.list([['CỔNG 1 · NỒNG ĐỘ','dưới 25% LEL là luật thép (NFPA 86)'],['CỔNG 2 · ỔN ĐỊNH','bể đệm/điều tiết trước TO — không giật cục'],['CỔNG 3 · THÀNH PHẦN khai thật','Cl, Br, S, Si — silicone là sát thủ thầm lặng'],['CỔNG 4 · GIÁ TRỊ','dung môi sạch giá trị cao → than tái sinh KT-12']],'Bốn cổng trước khi “hầu tòa”',[0]));};
+F.gates_cap='TO đứng cuối đường gom VOC; quan trọng hơn vị trí là bộ điều kiện vào.';
+F.ttt=function(){var s=K.rows([['TEMPERATURE · VOC thường 760–820 °C','chất lì, DRE 4 số 9: 850–1.000+ °C — theo CHẤT KHÓ NHẤT'],['TIME · 0,5–1 giây trong vùng ĐỦ NHIỆT','buồng TO “to bất ngờ” — thể tích theo nhiệt'],['TURBULENCE · xoáy trộn','vùng chết, dòng men vách = “phân tử trốn tòa”']],10,60,[],true);
+ s+=R(10,222,460,96,'bx',10)+T(22,248,'DRE 99% = MỘT PHẦN TRĂM đi xuyên','ta',null,14)+T(22,274,'500 ppm vào → 5 ppm ra',null,null,13)+T(22,298,'mỗi con 9 thêm = thêm nhiệt + thời gian + trộn',null,null,12);
+ s+=K.note(328,64,['CO ở ống khói là NHÂN CHỨNG của chữ T hỏng:','CO cao = cháy dở'],'br',13);
+ return svg(s);};
+F.ttt_cap='Ba chữ T của buồng đốt — Cooper & Alley.';
+F.heat=function(){var s=T(10,26,'Nhiệt nâng khí lên 800 °C — ai trả?','ta',null,15);
+ s+=R(10,40,460,76,'ba',10)+T(22,64,'1 · CHÍNH VOC','ta',null,14)+T(22,86,'20–25% LEL: gần “tự dưỡng”',null,null,13)+T(22,106,'2–3% LEL: 95% nhiệt phải mua','tr',null,13);
+ s+=R(10,126,460,76,'bx',10)+T(22,150,'2 · THU HỒI NHIỆT (recuperative)','ta',null,14)+T(22,172,'khói 800 °C hâm khí vào lên 300–500 °C',null,null,13)+T(22,192,'thu hồi 50–70% — RTO (KT-14): 90–97%',null,null,12);
+ s+=R(10,212,460,56,'br',10)+T(22,236,'3 · BURNER gas/dầu','tr',null,14)+T(22,256,'phần còn lại — phần duy nhất in hóa đơn',null,null,12);
+ s+=T(10,296,'Ví dụ 10.000 m³/h loãng','ta',null,14);
+ var L=[['không thu hồi','cỡ MW',120],['+ recup 60%','còn 1/3',60],['gom đậm gấp ba','gần tự dưỡng',16]];
+ L.forEach(function(l,i){var y=310+i*32;s+=T(10,y+18,l[0],null,null,12)+R(150,y+4,l[2]*2,20,i?'bx':'br',3)+T(150+l[2]*2+8,y+19,l[1],'tm',null,12);});
+ return svg(s);};
+F.heat_cap='Cân bằng nhiệt là trái tim kinh tế của TO (thanh so sánh định tính).';
+F.byp=function(){var s=K.note(10,60,['“Đốt là hết” — sai: đốt là BIẾN ĐỔI, phải khai thật đầu ra'],'br',13);
+ return svg(s+K.rows([['CO — cháy dở','chỉ tiêu quan trắc đi kèm'],['NOx — nhiệt 800–1.000 °C','burner low-NOx, tránh quá nhiệt vô ích'],['HALOGEN Cl → HCl','TO + tháp rửa KT-07; đốt 980–1.100 °C rồi nguội nhanh'],['S → SO₂ · Si → SiO₂','về KT-08/10 · SiO₂ rắn tráng bề mặt']],80,64,[2])+K.note(368,40,['Bắt khách KHAI PHỔ DUNG MÔI bằng danh mục mua hàng'],'ba',12));};
+F.byp_cap='Một dòng trichloroethylene giấu trong hỗn hợp đổi cả thiết kế.';
+F.design=function(){return svg(K.list([['1 · Hồ sơ khí','PHỔ CHẤT khai thật, đỉnh mẻ, %LEL'],['2 · DRE → (nhiệt, thời gian)','760–820 °C / 0,5 s cho VOC thường'],['3 · CÂN BẰNG NHIỆT','thu hồi 50–70% → công suất burner'],['4 · Buồng đốt','lưu lượng THẬT ở nhiệt buồng × thời gian'],['5 · Trao đổi nhiệt','vật liệu theo phổ; CHỐNG NGƯNG acid'],['6 · BURNER + BMS','theo NFPA 86, không chế tạo tay'],['7–8 · Chuỗi sau + ống khói','quench + rửa nếu Cl/S; đo CO, O₂, nhiệt']],'Tám bước TO thẳng / recuperative',[2]));};
+F.design_cap='Nhiều dự án tiết kiệm tiền tỷ bằng cách sửa đường gom trước khi mua TO.';
+F.dur=function(){return svg(K.boxes([['1 · CHỊU LỬA',['nứt vì chu trình nóng–','nguội; SẤY LÒ đúng','đường cong']],['2 · TRAO ĐỔI NHIỆT',['cho GIÃN NỞ; nứt =','rò chéo, DRE rơi','bí ẩn']],['3 · KHỚP BÙ',['ống thẳng cứng là','tự gài ứng suất']],['4 · CÁCH NHIỆT + VỎ',['điểm nóng vỏ =','refractory thủng;','camera nhiệt']],['5 · DAMPER/VAN',['tốc độ đóng theo','NFPA 86']],['6 · LỖ QUAN SÁT',['nhìn lửa bằng mắt —','lửa kể chuyện trước','mọi cảm biến']]],2,10,124,[1]));};
+F.dur_cap='Sáu chi tiết quyết TO bền hay TO “ba năm đại tu”.';
+F.apps=function(){return svg(K.rows([['MỘT · DÒNG ĐẬM','trên ~10–15% LEL: tự dưỡng, CAPEX rẻ hơn RTO'],['HAI · DÒNG GIÁN ĐOẠN','châm lửa nhanh, không giữ nóng gốm qua đêm'],['BA · DÒNG “BẨN” hóa học','silicone, hạt, polymer; halogen + chuỗi rửa'],['BỐN · DRE RẤT CAO','hỗn hợp tạp — cam kết 99,9%+']],10,66,[])+K.note(306,100,['Khách SVWS: tẩm phủ – ép nhựa – cán màng,','hóa chất nhỏ, đốt rác y tế cụm, buồng sấy','sơn dây chuyền'],'ba',13));};
+F.apps_cap='TO thẳng thắng ở bốn hồ sơ.';
+F.pick=function(){return svg(K.cols([['TO THẲNG','± recuperative',['recup 50–70%','chịu mọi loại dòng','dòng ĐẬM','mẻ / theo ca']],['RTO','KT-14',['thu hồi 90–97%','dòng LOÃNG 24/7','2–5% LEL','kỵ hạt/silicone']],['RCO/CatOx','KT-14',['300–400 °C','xúc tác sợ Cl, Si,','P, kim loại nặng','chỉ dòng SẠCH']]],0,['Ba trục: NỒNG ĐỘ × LỊCH CHẠY × ĐỘ SẠCH','— một tọa độ, một thiết bị đúng'],'ba'));};
+F.pick_cap='Khung bảng họ đốt — KT-14 điền nốt cột RTO/RCO.';
+F.links=function(){return svg(K.hub('KT-13','TO',[['KT-12',['than gom LOÃNG →','ĐẬM, TO tuyên án']],['KT-01',['NGUỘI ↔ NÓNG;','dải dioxin lần ba']],['KT-07 / KT-11',['chuỗi sau cho','dòng Cl / S / NOx']],['Năm kim',['nhiệt buồng, CO, O₂,','ΔT trao đổi, %LEL']]],'nhiệt buồng: vừa là DRE vừa là hóa đơn'));};
+F.links_cap='Nút giao của bài — nút thắt chương VOC.';
+F.pre=function(){return svg(K.rows([['BURNER / BMS','thử flame scanner; van gas KÉP; PRE-PURGE đủ lần'],['REFRACTORY','SẤY LÒ theo đường cong, lưu biên bản'],['LIÊN ĐỘNG CÔNG NGHỆ','%LEL cao → bypass; nhiệt thấp → chặn VOC'],['BYPASS KHẨN','có phương án đăng ký với chuẩn xả']],10,74,[0],true)+K.note(340,64,['Buồng tích khí chưa thổi mà đánh lửa','là định nghĩa của nổ'],'br',13));};
+F.pre_cap='Nghiệm thu TO — NFPA 86 cầm trịch từ tờ đầu.';
+F.run=function(){return svg(K.list([['KHỞI ĐỘNG theo BMS','purge – mồi – burner chính; ghi thời gian nâng'],['ĐƯỜNG GAS THEO TẢI','nhiệt buồng, gas, %LEL ở vài mức tải'],['CHỨNG MINH DRE','vào–ra đồng thời, cả ĐỈNH MẺ; CO + O₂ 3–6%'],['THỬ 3 KỊCH BẢN','mất lửa · xung LEL · mất điện'],['CHẠY 72 GIỜ','qua một chu kỳ dừng–khởi động thật']],'Vân tay NHIỆT + chứng minh DRE',[3]));};
+F.run_cap='Với thiết bị đốt, diễn tập sự cố là một nửa lễ nghiệm thu.';
+F.docs=function(){return svg(K.boxes([['1 · Hồ sơ BMS',['chuỗi an toàn, cài đặt']],['2 · Sấy lò + refractory',['bản đồ chiều dày']],['3 · Vân tay nhiệt',['đường gas–tải, ΔT']],['4 · DRE + CO/O₂',['kèm tải, phổ dung môi']],['5 · Ba kịch bản',['diễn tập lại hằng năm']],['6 · Bypass khẩn',['bộ đếm giờ bypass']],['7 · Phổ dung môi gốc',['quy trình cập nhật']],['8 · Sổ serial + vật tư',['scanner, van, cặp nhiệt']]],2,10,84,[0]));};
+F.docs_cap='Tám món, nửa là giấy NFPA; mọi can thiệp BMS phải người có chứng chỉ.';
+F.day=function(){return svg(K.list([['KIM 1 · NHIỆT BUỒNG','trôi xuống + gas mở thêm → trao đổi bẩn/rò'],['KIM 2 · CO ỐNG KHÓI','nhấp nhô theo mẻ = vượt sức trộn'],['KIM 3 · O₂ DƯ 3–6%','cao: mua gas hâm khí · thấp: cháy dở'],['KIM 4 · GAS THEO TẢI','kim tiền, nhạy nhất với bệnh nhiệt'],['KIM 5 · %LEL VÀO','ghi ĐỈNH — an toàn sống ở đỉnh'],['+ NHÌN LỬA · GIỜ BYPASS','mắt người: flame scanner tốt thứ hai']],'“Lửa trước, tiền sau”',[4]));};
+F.day_cap='Y bạ TO mỗi ca.';
+F.diag=function(){return svg(K.rows([['GAS TĂNG + nhiệt giữ','trao đổi bẩn, hoặc RÒ CHÉO (DRE xấu, nhiệt đẹp)'],['CO TĂNG + nhiệt đẹp','chữ T thứ ba hỏng: gió burner, hướng dòng'],['NHIỆT KHÓ GIỮ tải cao','áp gas nguồn trước, rồi mới nghi béc'],['NHIỆT VỌT khi mẻ xả','%LEL đỉnh vượt khai báo — hỏi nguồn'],['ĐIỂM NÓNG VỎ MỚI','refractory thủng — hạ tải, vá sớm']],10,74,[3]));};
+F.diag_cap='Mọi án khép bằng bộ ba kiểm chéo nhiệt – CO – O₂.';
+F.maint=function(){return svg(K.cols([['VÒNG NGẮN','tuần–tháng',['kính + scanner','thử van gas','hiệu chuẩn','CO/O₂']],['VÒNG GIỮA','quý–nửa năm',['camera nhiệt','soi refractory','TEST RÒ CHÉO','máy 5+ năm']],['VÒNG DÀI','năm',['KIỂM ĐỊNH BMS','NFPA 86','thay cặp nhiệt','tổng giờ bypass']]],2,['Liên động không thử là','liên động trên giấy'],'ba'));};
+F.maint_cap='Ba vòng quanh hai chữ: LỬA và NHIỆT.';
+F.nfpa=function(){return svg(K.list([['TRỤ 1 · PRE-PURGE','thổi sạch buồng TRƯỚC mỗi lần đánh lửa'],['TRỤ 2 · GIÁM SÁT NGỌN LỬA','lửa tắt → van gas sập trong vài giây'],['TRỤ 3 · VAN GAS KÉP','hai van nối tiếp + tự thử kín'],['TRỤ 4 · DƯỚI 25% LEL','điều khoản có số hiệu'],['TRỤ 5 · FAIL-SAFE','van về AN TOÀN bằng lò xo / trọng lực']],'NFPA 86 — năm trụ cột',[0]));};
+F.nfpa_cap='Chuỗi an toàn BMS là thiết bị pháp lý — không “đấu tạm”.';
+F.hot=function(){return svg(K.rows([['NHIỆT — vỏ, ống khói đầu','rào + biển vùng nóng; không ép người lách sát'],['VÀO BUỒNG','giữ nhiệt cả tuần; BỊT MÙ gas + cô lập VOC'],['KHÍ — CO quanh thiết bị','máy đo CO cá nhân; HCl/SO₂ ở cổng đo'],['ĐƯỜNG GOM VOC','LEL monitor, flame arrester — bảo trì nghiêm']],10,90,[1]));};
+F.hot_cap='Lớp nguy thường trực: thiết bị 800 °C đứng giữa xưởng.';
+F.rules=function(){return svg(K.list([['MỘT · Không châm lửa ngoài trình tự BMS','purge đủ, thử kín đạt, rồi mới lửa'],['HAI · Lệch bộ ba = CHẨN ĐOÁN','không chỉnh bù điểm đặt'],['BA · Mẻ xả đậm PHẢI báo trước','kênh xưởng–TO có số trực'],['BỐN · Bypass là CỬA SỰ CỐ','có giờ, lý do, báo cáo'],['NĂM · Diễn tập ba kịch bản mỗi năm','mất lửa, xung LEL, mất điện']],null,[0]));};
+F.rules_cap='Tám bảng điều răn của chương khí ghép lại thành một.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','Thermal Oxidizer — "tòa án tối cao" của VOC':'intro','Vị trí và điều kiện vào':'gates','Động học cháy và DRE':'ttt','Cân bằng nhiệt — bài toán sống còn':'heat','Sản phẩm phụ phải khai thật':'byp','Thiết kế TO thẳng':'design','Chi tiết bền thiết bị':'dur','Ứng dụng đúng chỗ của TO thẳng':'apps','Bảng chốt họ đốt (chuẩn bị cho KT-14)':'pick','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử có tải':'run','Hồ sơ':'docs','Theo dõi hằng ngày':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','NFPA 86 — kinh thánh của thiết bị đốt':'nfpa','Nhiệt và khí':'hot','Vận hành':'rules'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k13=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-14 RTO/RCO (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg;
+/* tháp gốm tổ ong */
+function tower(x,y,w,h,cls){var s=R(x,y,w,h,cls||'ln',3);for(var i=1;i<h/12;i++)s+=P('M'+x+','+(y+i*12)+' L'+(x+w)+','+(y+i*12),'lm" style="stroke-width:.6');for(var j=1;j<w/12;j++)s+=P('M'+(x+j*12)+','+y+' L'+(x+j*12)+','+(y+h),'lm" style="stroke-width:.6');return s;}
+/* RTO 2 hoặc 3 tháp: x0,y0 */
+function rto(n,x0,y0,lab){var w=70,g=20,W=n*w+(n-1)*g,s=R(x0-10,y0,W+20,50,'ba',10)+T(x0+W/2,y0+30,'BUỒNG ĐỐT','ta','middle',13);
+ for(var i=0;i<n;i++){var x=x0+i*(w+g);s+=tower(x,y0+50,w,140,'ln');if(lab)s+=T(x+w/2,y0+212,lab[i][0],lab[i][1],'middle',12);s+=R(x+20,y0+196,30,10,'bx',2);}
+ return s;}
+var F={};
+F.title=function(){var s=rto(2,150,60,null)+T(142,190,'VÀO · hâm','ta','end',12)+T(318,190,'RA ·','tm',null,12)+T(318,206,'trút nhiệt','tm',null,12);
+ s+=AP('M80,280 L185,280 L185,262','ln','s2l')+T(20,298,'khí loãng','tm',null,13);
+ s+=AP('M275,262 L275,280 L400,280 L400,40','ln','s2l')+T(390,70,'ống khói','tm','end',13);
+ s+=T(240,40,'van ĐẢO mỗi 2–5 phút','ta','middle',13);
+ s+=R(20,320,440,70,'ba',10)+T(240,350,'thu hồi nhiệt 95–97%','ta','middle',16)+T(240,374,'tự dưỡng từ ~1,5–2 g VOC/m³','tm','middle',12);
+ return svg(s);};
+F.title_cap='Hai tháp gốm tích nhiệt thay nhau sạc – xả quanh một buồng đốt.';
+F.intro=function(){var s=K.note(10,64,['KT-13 để lại bài toán hở: dòng LOÃNG (1–4% LEL)','chạy 24/7 — recuperative 50–70% vẫn lỗ gas'],'bx',13);
+ s+=K.boxes([['RTO',['tháp GỐM tích nhiệt','+ van đảo chiều:','thu hồi 95–97%']],['RCO',['xúc tác hạ nhiệt xử','tử từ 800 xuống','300–400 °C']]],2,86,116,'first');
+ s+=K.note(214,64,['Tự dưỡng từ ~1,5–2 g VOC/m³ — dòng loãng mà','TO thẳng đốt lỗ, RTO đốt gần như miễn phí'],'ba',13);
+ s+=K.note(290,90,['SVWS gặp ngày càng nhiều ở FDI ngành in, tẩm','phủ, bao bì: học để chấm thầu, nghiệm thu','và vận hành thuê'],'bx',13);
+ return svg(s);};
+F.intro_cap='Nghệ thuật đốt VOC loãng không tốn gas.';
+F.parts=function(){var s=T(110,24,'HAI THÁP','ta','middle',14)+T(345,24,'BA THÁP','ta','middle',14);
+ function mini(n,x0,lb){var w=44,g=10,W=n*w+(n-1)*g,t=R(x0-6,40,W+12,30,'ba',6);for(var i=0;i<n;i++){var x=x0+i*(w+g);t+=tower(x,70,w,100,i==2?'la':'ln');t+=T(x+w/2,188,lb[i],i==2?'ta':'tm','middle',11);}return t;}
+ s+=mini(2,62,['hút','xả'])+mini(3,263,['hút','xả','PURGE']);
+ s+=R(10,200,225,62,'br',8)+TL(22,224,['DRE 95–98%','“cú hắt hơi” khi đảo'],'tr',null,13,22)+R(245,200,225,62,'ba',8)+TL(257,224,['DRE 99%+','tháp nghỉ súc sạch'],'ta',null,13,22);
+ s+=K.note(274,90,['GIƯỜNG GỐM: tổ ong / yên ngựa, vài chục tấn/tháp','BURNER nhỏ: chỉ bù 3–5% nhiệt','GIÀN VAN: poppet / van quay — kín và NHANH'],'bx',13);
+ return svg(s);};
+F.parts_cap='Nhận mặt RTO: tháp gốm, buồng đốt trên nóc, giàn van đảo dưới chân.';
+F.why=function(){var s=T(10,26,'Pin nhiệt sạc – xả (răng cưa, định tính)','ta',null,14),X0=30,X1=460,Y=130;
+ s+=P('M'+X0+',60 L'+X0+','+Y+' L'+X1+','+Y,'ln');var d='M'+X0+','+(Y-20);for(var i=0;i<6;i++){var x=X0+i*70;d+=' L'+(x+35)+','+(Y-60)+' L'+(x+70)+','+(Y-20);}s+=P(d,'la');
+ s+=T(X1,Y+16,'thời gian →','tm','end',11)+T(X0+40,Y+16,'đảo van 2–5 phút','tm',null,11);
+ s+=K.boxes([['RECUPERATIVE',['truyền QUA VÁCH','50–70% là kịch']],['GIƯỜNG GỐM',['tích nhiệt THEO THỜI','GIAN: 95–97%']]],2,154,84,[]);
+ s+=K.note(248,40,['Khí ra chỉ nóng hơn khí vào 30–50 °C = 3–5% thất thoát'],'ba',12);
+ s+=K.rows([['ĐẢO VAN là tham số','thưa: pin kiệt · mau: hắt hơi dày'],['KHỐI NHIỆT LÌ','sinh ra cho 24/7, không mẻ ngắn']],298,48,[]);
+ return svg(s);};
+F.why_cap='Vật lý của con số 95–97%.';
+F.rco=function(){var s=R(10,10,460,70,'ba',10)+T(22,36,'Xúc tác Pt/Pd hoặc oxide Mn–Cu','ta',null,14)+T(22,60,'oxy hóa trên BỀ MẶT ở 300–400 °C thay vì 760–870 °C',null,null,12);
+ s+=T(10,108,'Chết bằng bề mặt — độc tố:','tr',null,14);
+ var L=['SILICONE','PHOSPHO','HALOGEN','KIM LOẠI NẶNG','LƯU HUỲNH (ốm)'];L.forEach(function(l,i){var x=10+(i%3)*155,y=120+Math.floor(i/3)*46;s+=R(x,y,145,36,i==4?'bx':'br',6)+T(x+72,y+23,l,i==4?'ta':'tr','middle',12);});
+ s+=K.note(220,64,['QUÁ NHIỆT: xung LEL đẩy tầng xúc tác vượt','600–700 °C → thiêu kết như SCR'],'br',13);
+ s+=K.note(296,90,['RCO chỉ cho dòng SẠCH, BIẾT RÕ, ỔN ĐỊNH —','dòng tạp, đổi mẻ, có silicone: RTO chịu đòn','giỏi hơn'],'ba',13);
+ return svg(s);};
+F.rco_cap='RCO và cái chết của xúc tác.';
+F.foe=function(){return svg(K.list([['KẺ THÙ 1 · HẠT và NGƯNG TỤ','kênh gốm 2–3 mm, vùng lạnh 100–300 °C → bake-out'],['KẺ THÙ 2 · SILICONE','SiO₂ bịt kênh vĩnh viễn — án chung thân'],['KẺ THÙ 3 · XUNG LEL','cần VAN XẢ NÓNG + liên động LEL cao']],null,[1])+K.note(230,90,['“Trong khí của anh có GÌ NGOÀI dung môi bay','hơi?” — RTO sống 15 năm hay 15 tháng'],'ba',13));};
+F.foe_cap='Ba kẻ thù riêng — nắm để khỏi “mua bệnh”.';
+F.bid=function(){return svg(K.list([['1 · HỒ SƠ KHÍ bốn dòng','lưu lượng, %LEL nền + đỉnh, phổ chất, lịch chạy'],['2 · HAI HAY BA THÁP','98% trở xuống: hai · 99%+: ba'],['3 · GỐM','tổ ong (dễ nghẹt) / yên ngựa (chịu bẩn)'],['4 · VAN ĐẢO','3 phút/lần = 175.000 lần/năm'],['5 · TỰ DƯỠNG','gas tại nồng độ NỀN THẬT'],['6 · Hot bypass + LEL + bake-out','thiếu là loại'],['7–8 · NFPA 86 + TCO','ba phương án tại giá gas thật']],'Tám câu chấm thầu RTO',[1,3]));};
+F.bid_cap='Hai tháp hứa 99,5% là hứa thiếu cơ sở.';
+F.det=function(){return svg(K.boxes([['1 · VAN ĐẢO',['kín là DRE; cổng','kiểm rò; nhịp ÊM']],['2 · PHÂN PHỐI DÒNG',['khí ĐỀU toàn','tiết diện gốm']],['3 · GỐI ĐỠ GỐM',['khe giãn nở; cửa','thăm tầm đáy']],['4 · ĐIỂM ĐO NHIỆT',['đỉnh, buồng, chân','mỗi giường']],['5 · BAKE-OUT',['một nút bấm trong','điều khiển']],['6 · MÁI CHE VAN',['vài triệu đồng cứu','bộ van trăm triệu']]],2,10,118,[0]));};
+F.det_cap='Sáu chi tiết phân biệt RTO tử tế.';
+F.apps=function(){return svg(K.rows([['IN BAO BÌ – GHÉP MÀNG','dung môi loãng–vừa 24/7: RTO là chuẩn ngành'],['TẨM PHỦ – SƠN CUỘN – NHỰA','CẢNH GIÁC SILICONE trước khi chào RCO'],['HÓA CHẤT – DƯỢC','dòng ổn định biết rõ: đất diễn của RCO'],['XLNT TẬP TRUNG – THỨC ĂN','mùi loãng: cạnh tranh với biofilter KT-15'],['BÁNH CÔ ĐẶC + RTO','rotor zeolite gom siêu loãng 10× — sơn ô tô']],10,70,[1]));};
+F.apps_cap='Các ngành mà RTO/RCO là “đồng phục”.';
+F.biz=function(){return svg(K.chain([['THẨM ĐỊNH','trước mua'],['GIÁM SÁT','lắp + nghiệm thu'],['VẬN HÀNH','thuê + bảo trì'],['CẢI TẠO','năm 5–8']],-1,20)+K.rows([['CỬA 1','bộ tám câu + bảng TCO ba phương án'],['CỬA 2','kiểm từng mục NFPA 86, dựng vân tay gốc'],['CỬA 3','gói hợp đồng tháng: y bạ, van, bake-out'],['CỬA 4','đệm van, lọc trước, tầng gốm, BMS đời mới']],140,54,[]));};
+F.biz_cap='Ở thiết bị lớn, người bán sự hiểu biết sống lâu hơn người bán sắt.';
+F.links=function(){return svg(K.hub('KT-14','RTO / RCO',[['KT-13',['điền nốt bảng họ đốt:','TO → recup → RTO → RCO']],['KT-12',['than + rotor cô đặc:','sáu lời giải một phổ']],['KT-11',['RCO – SCR: anh em','ruột môn xúc tác']],['KT-01',['quench HẠ nhiệt,','RTO GIỮ nhiệt khéo']]],'sáu kim: nhiệt giường · buồng · Δp · gas · LEL · van'));};
+F.links_cap='Lễ hợp long bảng họ đốt.';
+F.pre=function(){return svg(K.rows([['LỚP NFPA','purge, scanner, van gas kép, fail-safe — ký từng mục'],['LỚP VAN ĐẢO','chạy KHÔ vài trăm chu kỳ; thử kín từng van'],['LỚP GIƯỜNG','soi mặt gốm, ảnh khai sinh; thử từng cặp nhiệt'],['LỚP LIÊN ĐỘNG','LEL → chặn; nhiệt vượt → hot bypass mở THẬT'],['SẤY NUNG lần đầu','theo đường cong hãng, có biên bản']],10,72,[1],true));};
+F.pre_cap='Nghiệm thu RTO: NFPA 86 cộng ba lớp giường – van – nhiệt.';
+F.run=function(){return svg(K.list([['VÂN TAY NHIỆT','bản đồ răng cưa qua vài chu kỳ đảo'],['VÂN TAY VAN','hành trình, nhịp, số đếm; tai thuộc nhịp thở'],['VÂN TAY DRE','đo riêng quanh lúc ĐẢO VAN — cú hắt hơi'],['VÂN TAY GAS','điểm tự dưỡng thật; thử XUNG'],['HOT RESTART','72 giờ + thời gian về tải']],'Năm bộ vân tay',[2]));};
+F.run_cap='Món quà nghiệm thu: buổi huấn luyện đọc bản đồ nhiệt cho kíp.';
+F.docs=function(){return svg(K.boxes([['1 · VÂN TAY năm hệ',['răng cưa, van, DRE…']],['2 · GIƯỜNG GỐM',['khối lượng, bake-out']],['3 · VAN',['vật tư mòn vua']],['4 · Giấy NFPA 86',['kiểm định hằng năm']],['5 · Liên động',['LEL, hot bypass']],['6 · PHỔ KHÍ gốc',['silicone báo TRƯỚC']],['7 · Bốn chế độ',['nguội, hot, bake, dừng']],['8 · Sổ serial',['đệm van, cặp nhiệt']]],2,10,84,[5]));};
+F.docs_cap='Tám món cho đời máy 15 năm.';
+F.day=function(){return svg(K.list([['KIM 1 · BẢN ĐỒ NHIỆT','đỉnh giường nguội dần = giường hỏng việc'],['KIM 2 · Δp GIƯỜNG','leo dần: hạt/ngưng tụ → bake-out sớm'],['KIM 3 · GAS THEO TẢI','kim tiền — mọi bệnh nhiệt hiện trước'],['KIM 4 · %LEL VÀO','an toàn sống ở đỉnh'],['KIM 5 · VAN','400–700 nhịp/ngày — nghe tim mỗi ca'],['KIM 6 · CO ống khói','+ giờ hot bypass, khai thật']],'Sáu kim mỗi ca',[1]));};
+F.day_cap='Y bạ RTO mỗi ca — mười lăm phút.';
+F.diag=function(){return svg(K.rows([['GAS TĂNG + răng cưa đẹp','rò VAN tiến triển — đo rò, thay đệm'],['GAS TĂNG + răng cưa méo','giường NGHẸT → bake-out; không về: SiO₂'],['DRE RƠI + nhiệt đẹp','rò van / hắt hơi dày / kênh tắt'],['NHIỆT BUỒNG VỌT từng cơn','xung LEL — hot bypass, kênh xưởng–RTO'],['RCO: phải nâng nhiệt dần','xúc tác già / ngộ độc — đo hoạt tính']],10,74,[1]));};
+F.diag_cap='RTO là thiết bị của DẠNG SÓNG.';
+F.maint=function(){return svg(K.cols([['VÒNG NGẮN','tuần–tháng',['khí nén van','hành trình van','cặp nhiệt trôi','LEL monitor']],['VÒNG GIỮA','quý–nửa năm',['BAKE-OUT','THAY ĐỆM VAN','theo số đếm','soi tầng đáy']],['VÒNG DÀI','năm',['kiểm định BMS','camera nhiệt','RCO: mẫu','xúc tác']]],1,['Rà hợp đồng bảo hành/hãng mỗi năm —','thiết bị 15 năm, hồ sơ 15 năm'],'ba'));};
+F.maint_cap='Ba vòng quanh trái tim van và lá phổi gốm.';
+F.nfpa=function(){return svg(K.note(10,60,['Năm trụ NFPA 86 của KT-13 + BA ĐẶC THÙ'],'ba',14)+K.rows([['1 · KHỐI NHIỆT KHÔNG TẮT ĐƯỢC','gốm 700–800 °C nhiều ngày sau khi cắt gas'],['2 · VAN ĐẢO LÀ THIẾT BỊ AN TOÀN','liên động vị-trí-van thuộc chuỗi an toàn'],['3 · CÚ HẮT HƠI VÀ PURGE','đếm đủ thể tích purge — không làm tròn xuống']],80,80,[0])+K.note(338,62,['KHÔNG tự ý “Việt hóa” logic điều khiển','ngoài hồ sơ hãng'],'br',13));};
+F.nfpa_cap='An toàn RTO: nguyên bộ NFPA 86 cộng đặc thù tích nhiệt.';
+F.zone=function(){return svg(K.rows([['VÀO TRONG RTO','lịch nguội tính bằng NGÀY; LOTO GIÀN VAN + khí nén'],['BỤI GỐM','khẩu trang lọc hạt + găng chống cắt'],['THƯỢNG NGUỒN','“khí loãng thế cháy sao được” — vẫn cháy'],['KHU GIÀN VAN','biển cảnh báo TỰ KHỞI ĐỘNG theo đồng hồ']],10,90,[0]));};
+F.zone_cap='Van tự đảo khi có người trong buồng chia là kịch bản nghiền cơ khí.';
+F.law=function(){return svg(K.list([['LỚP 1 · GIẤY PHÉP MÔI TRƯỜNG','nhật ký giờ-ngoài-thông-số là tài liệu pháp lý'],['LỚP 2 · AN TOÀN CHÁY NỔ','NFPA 86 + kiểm định + chứng chỉ BMS'],['LỚP 3 · HỢP ĐỒNG','ma trận hãng – chủ đầu tư – vận hành thuê']],'Ba lớp giấy',[0])+K.note(270,100,['Thứ giữ an toàn không phải cái máy — mà là','BỘ HỒ SƠ SỐNG và những con người được','huấn luyện đọc nó'],'ba',13));};
+F.law_cap='Người vận hành RTO cầm giấy tờ nhiều hơn cầm cờ lê.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','RTO/RCO — nghệ thuật đốt VOC loãng không tốn gas':'intro','Cấu trúc nhận mặt':'parts','Vì sao 95–97% nhiệt "quay về"':'why','RCO và cái chết của xúc tác':'rco','Kẻ thù riêng của RTO — nắm để khỏi "mua bệnh"':'foe','Chấm thầu/thiết kế RTO':'bid','Chi tiết nghề':'det','Ứng dụng chuẩn ngành':'apps','Nghiệm thu – vận hành thuê: cơ hội SVWS':'biz','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử có tải':'run','Hồ sơ':'docs','Theo dõi hằng ngày':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Nguyên bộ NFPA 86 + đặc thù':'nfpa','Khu vực và nguồn':'zone','Pháp lý':'law'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k14=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-15 Biofilter (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg;
+/* luống đệm: mẩu vỏ cây */
+function media(x,y,w,h){var s=R(x,y,w,h,'ln',3);for(var r=0;r<Math.floor(h/14);r++)for(var c=0;c<Math.floor(w/18);c++){var cx=x+10+c*18+(r%2?8:0),cy=y+8+r*14;if(cx<x+w-6)s+=P('M'+(cx-5)+','+cy+' l4,-3 l6,2 l-2,4 z','la');}return s;}
+var F={};
+F.title=function(){var s=media(60,140,360,100);
+ s+=R(60,240,360,36,'bx',3)+T(240,264,'PLENUM — khoang chia khí','tm','middle',12);
+ for(var i=0;i<5;i++)s+=AP('M'+(100+i*70)+',236 L'+(100+i*70)+',200','la','s2l');
+ for(i=0;i<4;i++)s+=AP('M'+(130+i*70)+',134 L'+(130+i*70)+',100','lm','s2l');
+ s+=T(240,90,'khí sạch — mùi đất nhẹ','ta','middle',13);
+ s+=AP('M10,258 L58,258','ln','s2l')+T(10,290,'khí hôi','tm',null,13);
+ s+=T(420,296,'đệm hữu cơ','ta','end',12);
+ s+=R(30,320,420,70,'ba',10)+T(240,348,'H₂S → sulfate · NH₃ → nitrate','ta','middle',14)+T(240,372,'VOC nhẹ → CO₂ + sinh khối','tm','middle',12);
+ return svg(s);};
+F.title_cap='Khí hôi thổi chậm từ dưới lên, vi sinh trên màng nước ăn phân tử mùi.';
+F.intro=function(){var s=K.note(10,64,['“TRẠM XLNT SINH HỌC DỰNG NGHIÊNG” — trực giác','chương NT bê nguyên sang, chỉ đổi pha'],'ba',13);
+ s+=K.boxes([['KHÔNG',['hóa chất, ngọn lửa,','nước thải đậm đặc']],['95–99% H₂S',['OPEX THẤP NHẤT','bộ tứ mùi']]],2,86,90,[]);
+ s+=K.note(188,64,['Điện chỉ tốn cho quạt thổi qua đệm','tổn áp vài trăm Pa'],'bx',13);
+ s+=K.note(264,90,['Đổi lại nó đòi SỰ CHĂM SÓC — biofilter là','khu vườn, không phải công tắc: chết thì','phải GIEO LẠI bằng tuần'],'br',13);
+ return svg(s);};
+F.intro_cap='Để vi sinh “ăn” mùi hộ mình.';
+F.pos=function(){return svg(K.chain([['Gom âm áp','nắp, chụp hút'],['Tách bụi–dầu','nếu có'],['BIOFILTER','bậc CUỐI']],2,20)+K.note(80,64,['Sân chơi: LƯU LƯỢNG LỚN – NỒNG ĐỘ THẤP –','THÀNH PHẦN “ĂN ĐƯỢC”'],'ba',13)+K.rows([['LUỐNG HỞ (open bed)','rẻ nhất, chiếm đất nhất, đời đệm 3–5 năm'],['BỒN KÍN (enclosed)','kiểm soát tốt hơn, chiếm ít đất hơn'],['BTF — biotrickling','giá thể tổng hợp + nước tưới: H₂S đậm']],160,70,[]));};
+F.pos_cap='Trạm XLNT, trạm bơm, thực phẩm, chăn nuôi, compost — mùi ppm-thấp, chạy quanh năm.';
+F.ebrt=function(){var s=R(10,10,460,70,'ba',10)+T(240,40,'EBRT = thể tích đệm ÷ lưu lượng khí','ta','middle',15)+T(240,64,'“số giây khí sống trong vườn”','tm','middle',12);
+ var L=[['Mùi trạm NT','30–60 s',60],['VOC khó ăn','60–120 s',120],['BTF cho H₂S','10–30 s',30]];
+ L.forEach(function(l,i){var y=100+i*40;s+=T(10,y+20,l[0],'ta',null,13)+R(130,y+4,l[2]*2.2,24,i==2?'bx':'ba',3)+T(130+l[2]*2.2+8,y+21,l[1],null,null,13);});
+ s+=R(10,228,460,84,'bx',10)+T(22,254,'Đổi tiền ra đất','ta',null,14)+T(22,278,'10.000 m³/h × 45 s = 125 m³ đệm',null,null,13)+T(22,300,'luống cao 1 m → 125 m² sân',null,null,13);
+ s+=K.note(322,64,['Khách chật đất: đừng ép luống nhỏ lại —','EBRT hụt là thiết bị trình diễn → BTF'],'br',13);
+ return svg(s);};
+F.ebrt_cap='EBRT — đơn vị tiền tệ của biofilter.';
+F.pillars=function(){return svg(K.boxes([['TRỤ 1 · ĐỘ ẨM',['đệm 40–60%; khí vào','~95–100% RH — thủ','phạm số một']],['TRỤ 2 · pH',['H₂S → acid sulfuric;','dưới pH 3–4 vườn','tổng hợp chết dần']],['TRỤ 3 · NHIỆT',['sống 15–40 °C','sướng 25–35 °C']],['TRỤ 4 · DINH DƯỠNG',['N–P–K vi lượng;','BTF phải CHÂM','theo lịch']]],2,10,120,[0])+K.note(276,90,['Bốn phép đo tuần: bóp nắm đệm (ẩm), pH nước','rỉ, nhiệt đệm, (BTF) bồn dinh dưỡng'],'ba',13));};
+F.pillars_cap='Gãy trụ nào vườn tàn trụ đó — cả bốn đều đo được.';
+F.h2s=function(){return svg(K.list([['1 · HÒA TAN','vào màng nước — pH 7 thì nửa thành HS⁻'],['2 · KHUẾCH TÁN','vài chục micromet — màng MỎNG đều'],['3 · ĂN','Thiobacillus: H₂S → S⁰ → SO₄²⁻, cần OXY'],['4 · HẬU QUẢ','acid tích vào đệm + sinh khối → Δp leo']],'Vòng đời một phân tử H₂S',[3])+K.note(326,70,['Thiết kế cho cả ĐỜI, không phải cho','ngày khai trương'],'ba',13));};
+F.h2s_cap='Hiểu vòng đời là hiểu mọi thông số và mọi bệnh.';
+F.design=function(){return svg(K.list([['1 · HỒ SƠ KHÍ','lưu lượng thật, H₂S — lấy ĐỈNH'],['2 · EBRT 45–60 s','luống cao 1–1,2 m → diện tích'],['3 · TẢI BỀ MẶT','≤ ~100–150 m³/m²/h luống hở'],['4 · HỆ LÀM ẨM','tháp phun thô → ~100% RH — sống còn'],['5 · SÀN GIÓ','plenum chia ĐỀU + thu nước rỉ'],['6 · ĐỆM','vỏ cây + compost + độn; thay 3–5 năm'],['7 · TƯỚI + ĐỒNG HỒ','Δp, nhiệt đệm, pH nước rỉ']],'Bảy bước luống chuẩn',[3]));};
+F.design_cap='Bản vẽ nào thổi khí thẳng vào đệm là bản vẽ giết vườn từ từ.';
+F.btf=function(){var s=R(40,30,110,250,'ln',8)+R(52,110,86,140,'la',3);for(var i=0;i<6;i++)s+=C(70+(i%3)*25,130+Math.floor(i/3)*60,6,'fm');
+ s+=P('M95,30 L95,14 L180,14 L180,300 L150,300','lm')+T(188,60,'nước TƯỚI','ta',null,12)+T(188,76,'tuần hoàn','tm',null,12);
+ s+=AP('M10,268 L40,268','ln','s2l')+AP('M95,30 L95,4','ln','s2l');
+ s+=T(95,306,'tháp FRP','tm','middle',12);
+ s+=R(270,30,200,250,'ba',10)+TL(282,56,['H₂S chục–trăm ppm','EBRT 10–30 s','pH vòng tưới','1,5–2,5 — sống chua','hiệu suất 95–99%','Ø1,5 m × cao 3 m','xử trạm bơm lớn'],null,null,13,30).replace('<text','<text class="ta"');
+ s+=K.note(318,90,['Mùi tạp: HAI BẬC — BTF nuốt H₂S đậm trước,','luống compost đánh bóng sau'],'bx',13);
+ return svg(s);};
+F.btf_cap='BTF: tháp đệm KT-07 đổi hóa chất thành sự sống — SVWS chế tạo nội địa được.';
+F.apps=function(){return svg(K.rows([['MỘT · KHỬ MÙI TRẠM XLNT','gói “xây trạm + khử mùi trạm” tự nhiên nhất'],['HAI · TRẠM BƠM + MẠNG KÍN','BTF tháp đứng — chế tạo nội địa trọn'],['BA · THỰC PHẨM – THỨC ĂN','luống biofilter sau tách dầu mỡ'],['BỐN · COMPOST – TRANG TRẠI','kinh điển thế giới']],10,64,[0])+K.note(300,100,['So tháp hóa chất: CAPEX tương đương,','OPEX 1/3–1/5; tổng chi phí cắt nhau ở năm','thứ 2–3 — khách nhìn 10 năm thì vườn thắng'],'ba',13));};
+F.apps_cap='Bám đúng tệp trạm nước thải của SVWS.';
+F.truth=function(){return svg(K.list([['MỘT · Là KHU VƯỜN','không có 30 phút/ngày thì đừng mua'],['HAI · Khởi động BẰNG TUẦN','2–6 tuần bén rễ — ghi vào hợp đồng'],['BA · KÉN THỨC ĂN','đừng ép vườn ăn sơn, dung môi clo'],['BỐN · CHẬM MÀ BỀN','xung mùi gấp ba sẽ xuyên qua']],'Bốn lời thật trước khi ký',[1]));};
+F.truth_cap='Bán vườn cho người không trồng vườn là bán thất vọng trả góp.';
+F.links=function(){return svg(K.hub('KT-15','Biofilter',[['Chương NT',['bốn trụ = nuôi bùn','hoạt tính, sốc tải']],['KT-01 / KT-07',['làm ẩm = quench ấm;','BTF = tháp đệm sống']],['Bộ tứ mùi',['hóa chất · than ·','vườn · ozone/UV']],['Đồng hồ',['Δp, nhiệt, pH rỉ,','bóp nắm, mũi']]],'lời giải thật ngoài đời thường là GHÉP'));};
+F.links_cap='Chương NT gặp chương KT giữa sân trạm.';
+F.start=function(){return svg(K.chain([['NẠP ĐỆM','không nén'],['CẤY GIỐNG','bùn trạm NT'],['TUẦN 1–2','tải một phần'],['TUẦN 3–4','về danh định']],-1,20)+K.rows([['Hệ làm ẩm chạy TỪ NGÀY ĐẦU','trụ 1 không có tuần khoan hồng'],['pH nước rỉ đo cách nhật','tụt sớm = tải H₂S cao hơn khảo sát'],['Nhiệt đệm','đảo thoáng nếu vượt 40 °C'],['NHẬT KÝ GIEO','BTF: cấy bùn vòng tưới, 1–3 tuần bén']],124,62,[3]));};
+F.start_cap='Nghiệm thu thật nằm sau khởi động vi sinh.';
+F.acc=function(){return svg(K.boxes([['BIÊN BẢN 1 · CƠ KHÍ',['ngay sau thi công:','thổi khói xem khí','lên ĐỀU; RH ~100%','sau làm ẩm; Δp mốc']],['BIÊN BẢN 2 · HIỆU SUẤT',['sau 4–6 tuần gieo:','H₂S vào vài chục','ppm, ra dưới 1 ppm;','mùi: olfactometry']]],2,10,150,'first')+K.rows([['ĐIỀU KIỆN KÈM','ngày ép bùn hay ngày thường — khác một trời'],['THỬ BỀN','một tuần ổn định + một cú tải thật — ký']],176,66,[]));};
+F.acc_cap='Hai biên bản cách nhau một mùa gieo.';
+F.docs=function(){return svg(K.boxes([['1 · Hồ sơ ĐỆM',['đời đệm 3–5 năm']],['2 · NHẬT KÝ GIEO',['giáo án gieo lại']],['3 · Biên bản kép',['+ ảnh thổi khói']],['4 · Mốc đồng hồ',['Δp, RH, pH, nhiệt']],['5 · Quy trình BỐN TRỤ',['trang ép nhựa cạnh luống']],['6 · Sơ đồ mạng gom',['nối thêm → tính lại EBRT']],['7 · Sổ khu vườn',['tiểu sử một sinh thể']]],2,10,84,[0]));};
+F.docs_cap='Bảy món, giọng nhà nông mà kỷ luật kỹ sư.';
+F.care=function(){return svg(K.cols([['HẰNG NGÀY','5 phút',['quạt + Δp','NGỬI vòng quanh','vệt khô, lún,','cỏ dại']],['HẰNG TUẦN','30 phút',['BÓP NẮM 40–60%','pH rỉ trên 4–5','nhiệt đệm','thông vòi']],['HẰNG THÁNG','',['H₂S vào–ra','soi plenum','BTF: pH tưới','1,5–2,5']]],1,['Vườn không cần người đứng cạnh —','cần người ĐẾN ĐÚNG NHỊP'],'ba'));};
+F.care_cap='Nhịp chăm vườn — chậm hơn mọi bài nhưng không được bỏ nhịp.';
+F.diag=function(){return svg(K.rows([['MÙI XUYÊN ĐỀU + pH rỉ TỤT SÂU','vườn chua — tải H₂S vượt, hết độ đệm'],['MÙI XUYÊN MỘT GÓC + Δp tụt','kênh tắt — xới nhẹ, tưới đẫm, truy vòi'],['MÙI XUYÊN sau sự kiện','vườn chết cấp — không hồi sau tuần: GIEO LẠI'],['Δp LEO theo quý · VỌT nhanh','ĐẢO ĐỆM · thông thoát rỉ plenum'],['NHIỆT ĐỆM VỌT cục bộ','ổ lên men kỵ khí']],10,74,[0]));};
+F.diag_cap='Triệu chứng chậm, truy theo bốn trụ.';
+F.maint=function(){return svg(K.cols([['THƯỜNG','tuần–tháng',['thông vòi tưới','lọc nước tưới','QUẠT — thiết','bị quay duy nhất']],['MÙA','6–12 tháng',['ĐẢO ĐỆM','bù lún','10–15%/năm','vá màng mép']],['ĐỜI','3–5 năm',['THAY ĐỆM','đệm cũ → phân','bón (kiểm phân','định)']]],0,['Ba vòng theo mùa, không theo quý','máy móc'],'ba'));};
+F.maint_cap='Lịch bảo trì khu vườn.';
+F.gas=function(){return svg(K.note(10,70,['H₂S đánh lừa khứu giác — “hết thối rồi” ở hố','gom có thể nghĩa là đang chết người'],'br',14)+K.rows([['MÁY ĐO H₂S CÁ NHÂN','mọi việc ở điểm gom: nắp bể, hố bơm, giếng'],['PLENUM = KHÔNG GIAN HẠN CHẾ','khí thô + thiếu oxy — trọn thủ tục'],['CHUỖI ÂM ÁP','quạt SAU luống; cửa plenum mở khi quạt dừng']],92,84,[1]));};
+F.gas_cap='Thiết bị hiền nhất chương vẫn đứng sau khí nguồn đáng sợ nhất: H₂S.';
+F.bio=function(){return svg(K.rows([['BỤI SINH HỌC','khẩu trang lọc hạt khi đảo/thay đệm'],['LEGIONELLA','nước tưới sạch, bể có nắp, không sương mịn'],['ACID SINH HỌC pH 2–4','găng + kính; bu lông gỉ nhanh gấp bội'],['NẮNG NHIỆT ĐỚI','việc nặng né giờ đỉnh nắng']],10,90,[2]));};
+F.bio_cap='Lớp nguy đặc sản của thiết bị sống.';
+F.yard=function(){return svg(K.list([['RÀO VÀ BIỂN','“công trình xử lý — không đi lên”'],['XE VÀ TẢI','không cán mép luống — màng rách là rỉ chua'],['MƯA BÃO','kiểm tuyến thoát trước mùa mưa'],['HÀNG XÓM','mùi đất ẩm nhẹ là BÌNH THƯỜNG — nói trước']],'An toàn một cái SÂN',[0]));};
+F.yard_cap='Thiết bị duy nhất giáo trình mà người ngoài có thể đi bộ lên trên.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','Biofilter — để vi sinh "ăn" mùi hộ mình':'intro','Vị trí':'pos','EBRT — đơn vị tiền tệ của biofilter':'ebrt','Bốn trụ sinh tồn của màng vi sinh':'pillars','Chuỗi phản ứng H₂S — vòng đời một phân tử mùi':'h2s','Trình tự thiết kế':'design','BTF cho H₂S đậm (trạm bơm, mạng kín)':'btf','Ứng dụng SVWS':'apps','Lời thật với khách':'truth','Liên kết bài học':'links','Khởi động — giai đoạn quyết định':'start','Nghiệm thu':'acc','Hồ sơ':'docs','Chăm "vườn" hằng ngày/tuần':'care','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Khí nguồn — vẫn là H₂S':'gas','Sinh học và vật liệu':'bio','Sân biofilter':'yard'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k15=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-16 Ozone khử mùi (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg;
+var F={};
+/* ống gió ngang với điểm phun */
+function duct(y,x0,x1){return P('M'+x0+','+y+' L'+x1+','+y+' M'+x0+','+(y+50)+' L'+x1+','+(y+50),'ln');}
+F.title=function(){var s=duct(150,10,470);
+ s+=R(60,40,90,54,'ba',8)+T(105,64,'MÁY PHÁT','ta','middle',12)+T(105,82,'corona','tm','middle',11)+P('M105,94 L105,175','la')+P('M95,175 L115,175','la');
+ for(var i=0;i<4;i++)s+=C(150+i*70,175,3,'fm')+C(170+i*70,165,2,'fm');
+ s+=AP('M14,175 L60,175','ln','s2l')+T(14,140,'khí mùi','tm',null,12);
+ s+=T(300,140,'ống gió = thiết bị phản ứng (GIÂY)','tm','middle',12);
+ s+=AP('M420,175 L466,175','ln','s2l')+T(466,226,'xả','tm','end',12);
+ s+=K.boxes([['GỌN',['vài trăm W–vài kW,','CAPEX nhỏ nhất']],['KÉN',['chất nhanh –','chất chậm']],['ĐỘC',['chuẩn phơi nhiễm','NIOSH/OSHA']]],3,250,84,[2]);
+ s+=T(240,370,'O₃ tự phân hủy về O₂ — “không dấu vết”','ta','middle',14);
+ return svg(s);};
+F.title_cap='Ozone bẻ gãy phân tử mùi ngay trong ống gió rồi tan biến.';
+F.intro=function(){var s=K.chain([['NT-19','nước thải'],['NC-23','nước cấp'],['KT-16','pha KHÍ']],2,10);
+ s+=K.note(66,90,['Sinh TẠI CHỖ từ oxy bằng corona, xong việc','TỰ PHÂN HỦY về O₂: không tồn dư, không bồn,','không dòng thải'],'ba',13);
+ s+=K.note(166,64,['O₃ + phân tử mùi → cắt nối đôi, mở vòng: thiol,','sulfide, aldehyde, terpene mất nhóm gây mùi'],'bx',12);
+ s+=K.boxes([['GỌN',['CAPEX nhỏ nhất','bộ tứ mùi']],['KÉN',['chất nhanh,','chất chậm']],['ĐỘC',['an toàn dày','hơn công nghệ']]],3,240,90,[2]);
+ s+=K.note(340,64,['Thị trường bán ẩu nhiều nhất làng mùi — kỹ sư','SVWS đứng về phía SỐ LIỆU'],'br',13);
+ return svg(s);};
+F.intro_cap='Tập ba của ozone trong giáo trình — đổi sân sang pha khí.';
+F.pos=function(){return svg(K.boxes([['VỊ TRÍ 1 · IN-DUCT',['chủ lực: phun O₃ vào','tuyến gió thải — ống','là thiết bị phản ứng,','cuối tuyến phá O₃ dư']],['VỊ TRÍ 2 · SHOCK',['phòng ĐÓNG KÍN KHÔNG','NGƯỜI, vài giờ rồi','thông gió — an toàn','nằm ở quy trình khóa']]],2,10,150,[1])+K.note(172,90,['Trong BỘ TỨ MÙI, ozone là vũ khí BỔ TRỢ: đánh','bóng sau bậc chính, tuyến gió nhỏ phân tán','(bếp, phòng rác)'],'ba',13)+K.note(272,64,['Kỹ thuật tạo O₃ đã học NT-19/NC-23 — bài này','dạy CÁCH DÙNG trong gió'],'bx',12));};
+F.pos_cap='Hai vị trí, hai triết lý, cùng một nguồn O₃.';
+F.chem=function(){var s=T(10,26,'Tốc độ phản ứng O₃ pha khí','ta',null,15);
+ var L=[['NHANH','giây–phút','nối đôi C=C: terpene, khói nấu, một số mercaptan',300,'ba'],['TRUNG BÌNH','liều + thời gian','amin, aldehyde, sulfide hữu cơ',170,'bx'],['CHẬM','gần như trơ','H₂S PHA KHÍ, ankan no, VOC bền',50,'br']];
+ L.forEach(function(l,i){var y=44+i*86;s+=R(10,y,460,76,l[4],10)+T(22,y+24,l[0],i==2?'tr':'ta',null,14)+T(458,y+24,l[1],'tm','end',12)+R(22,y+36,l[3],10,l[4],3)+T(22,y+66,l[2],null,null,12);});
+ s+=K.note(310,90,['Ống gió chỉ có VÀI GIÂY → ozone in-duct chỉ hứa','với HỌ NHANH; họ chậm phải mua THỜI GIAN','hoặc mua gốc •OH (KT-17)'],'ba',13);
+ return svg(s);};
+F.chem_cap='Trong pha khí, ozone là chất oxy hóa KÉN CHỌN (thanh dài = nhanh, định tính).';
+F.uv=function(){return svg(K.rows([['TẦNG 1 · UV 185 nm TẠO OZONE','O₂ → O → O₃: “máy ozone không corona”'],['TẦNG 2 · UV 254 + O₃ + ẨM → •OH','AOP pha khí: đánh được cả họ chậm']],10,70,[],true)+K.note(170,64,['•OH sống MICRO GIÂY — trộn đều và đủ ẩm','là điều kiện sống'],'br',13)+K.boxes([['254 thuần',['quang phân +','diệt khuẩn']],['254 + 185',['+ ozone +','(ẩm) •OH']],['corona + 254',['AOP chủ động','liều cao']]],3,246,90,[])+K.note(346,50,['Câu hỏi muôn thuở: bao nhiêu GIÂY tiếp xúc?'],'ba',13));};
+F.uv_cap='Phối hợp UV 254/185 — mở đường KT-17.';
+F.dest=function(){return svg(K.list([['TẦNG 0 · ĐO','máy đo O₃ quanh khu xử lý và miệng xả'],['TẦNG 1 · LIỀU ĐÚNG','điều theo tải — không chạy kịch trần'],['TẦNG 2 · VỊ TRÍ XẢ','cao, xa cửa hút gió tươi'],['TẦNG 3 · PHÁ XÚC TÁC','MnO₂/CuO tổ ong, hoặc than (sinh nhiệt)']],'Bốn tầng phòng ozone dư',[0])+K.note(330,64,['Ozone thừa ra miệng xả = đổi mùi lấy khí độc —','NIOSH/OSHA: 0,1 ppm trung bình ca'],'br',13));};
+F.dest_cap='LIỀU VỪA ĐỦ + PHÁ PHẦN DƯ.';
+F.design=function(){return svg(K.list([['1 · HỒ SƠ','bếp 5.000–20.000 m³/h; LỌC MỠ trước điểm phun'],['2 · LIỀU 1–3 ppm','10.000 m³/h × 2 ppm ≈ 43 g/h → máy 50–60 g/h'],['3 · TIẾP XÚC 1–2 s','ống 15 m, gió 8 m/s = 1,9 s: đạt'],['4 · PHUN TRỘN','ống đục lỗ, hoặc TRƯỚC quạt hút'],['5 · KHÍ CẤP KHÔ','ẩm + corona = NOx acid ăn máy'],['6 · PHÁ DƯ + MÁY ĐO','MnO₂ nếu miệng xả gần người'],['7 · LIÊN ĐỘNG','quạt DỪNG → ozone DỪNG tức thì']],'Bảy bước hệ in-duct (bếp)',[6]));};
+F.design_cap='1 ppm O₃ ≈ 2,14 mg/m³ — liều quy ra g/h theo lưu lượng.';
+F.shock=function(){return svg(K.chain([['1 · NIÊM PHONG','khóa, bịt khe'],['2 · PHÁT','1–4 giờ'],['3 · PHÂN HỦY','chờ ≥ 1–2 giờ'],['4 · GIÓ + ĐO','dưới 0,1 ppm']],1,20)+K.note(124,64,['Pha 2: nồng độ gấp vài chục lần chuẩn phơi','nhiễm — PHÒNG LÀ VÙNG CẤM TUYỆT ĐỐI'],'br',13)+K.rows([['Ozone nặng hơn không khí','chui khe xuống tầng dưới — bịt khe'],['Không rút ngắn pha chờ theo mũi','máy đo là chìa khóa cửa']],200,62,[])+K.note(346,50,['Thiết kế thật: tờ checklist ép nhựa + ổ khóa cửa'],'ba',13));};
+F.shock_cap='Shock treatment — thiết kế QUY TRÌNH nhiều hơn thiết bị.';
+F.apps=function(){return svg(K.rows([['MỘT · BẾP CÔNG NGHIỆP','in-duct 30–60 g/h sau lọc mỡ — bài chào ngọt nhất'],['HAI · BUỒNG RÁC','máy nhỏ chạy đêm + liên động cửa'],['BA · TRẠM TRUNG CHUYỂN RÁC','xung kích theo mẻ sau giờ hoạt động'],['BỐN · KHỬ MÙI SỰ CỐ','dịch vụ theo vụ, quy trình bốn pha'],['NĂM · BỔ TRỢ SAU BẬC CHÍNH','liều thấp sau KT-07 / KT-15']],10,64,[0])+K.note(370,40,['Lưu lượng NHỎ–VỪA, họ NHANH — “một trang A4”'],'ba',12));};
+F.apps_cap='Ứng dụng “gọn” SVWS chào nhanh.';
+F.four=function(){return svg(K.cols([['MÙI GÌ?','câu 1',['H₂S: tháp/BTF','hữu cơ: vườn','vết: than','họ nhanh: O₃']],['BAO NHIÊU?','câu 2',['lớn, liên tục:','tháp / biofilter','nhỏ, gián đoạn:','than / ozone']],['AI CHĂM?','câu 3',['chăm ngày: vườn','thay đồ: than','hóa chất: tháp','không ai: O₃']]],-1,['Đề khó giải bằng TỔ HỢP — bốn quân bài','một bàn tay, không thờ một quân'],'ba'));};
+F.four_cap='Bảng chốt BỘ TỨ MÙI — ba câu hỏi.';
+F.truth=function(){return svg(K.list([['MỘT · Không thay rửa dọn','ozone xử phân tử đã bay, vệ sinh xử NGUỒN'],['HAI · Máy gia dụng trong phòng CÓ NGƯỜI','hoặc vô tác dụng, hoặc vượt chuẩn'],['BA · “Ion âm”, “plasma”…','đo O₃ đầu ra là biết nhau ngay'],['BỐN · Không có “bộ nhớ”','tắt máy là hết tác dụng trong phút']],'Lời thật với khách và thị trường',[1]));};
+F.truth_cap='Người cầm máy đo và nói thật về giới hạn là người được gọi lại lần hai.';
+F.links=function(){return svg(K.hub('KT-16','Ozone',[['NT-19 / NC-23',['một nhân vật, ba','sân khấu']],['KT-12',['than phá O₃ dư —','và nguồn nhiệt ghép']],['KT-15',['KHÔNG phun trước','biofilter']],['KT-17',['185 nm sinh O₃;','254 + O₃ + ẩm → •OH']]],'bốn kim, HAI kim an toàn'));};
+F.links_cap='Nút giao — tập ba của một nhân vật lớn.';
+F.pre=function(){return svg(K.rows([['THIẾT BỊ','đo g/h thật (iodometric); khí cấp KHÔ'],['LẮP','đủ giây tiếp xúc; inox/nhựa, roăng EPDM/silicone'],['AN TOÀN — ký từng dòng','liên động quạt/cửa thử THẬT; máy đo O₃; biển'],['NGỬI + MÁY ĐO','mũi thấy tanh ở đâu, máy phải thấy số ở đó']],10,72,[2],true)+K.note(346,50,['Máy ghi 10 g/h đo được 3 — cân đo trước khi tin'],'br',13));};
+F.pre_cap='Nghiệm thu: gọn nhưng hai phần ba là an toàn.';
+F.run=function(){return svg(K.boxes([['ĐƯỜNG HIỆU QUẢ',['chỉnh liều theo bậc','từ thấp: tìm ĐIỂM','VỪA ĐỦ — điểm đặt']],['ĐƯỜNG AN TOÀN',['BẢN ĐỒ O₃: dưới 0,1','ppm; lý tưởng dưới','0,02–0,05 ppm']]],2,10,124,[1])+K.note(146,90,['Không có điểm thỏa cả hai → KẾT LUẬN TRUNG','THỰC: cần phá dư hoặc công nghệ khác, không','“chạy tạm liều cao”'],'br',13)+K.rows([['HỆ SHOCK','trọn một chu trình — đường cong phân rã thật'],['BÀN GIAO','vì sao 0,1 ppm là ranh giới']],248,64,[]));};
+F.run_cap='Chạy thử: dựng hai đường — hiệu quả và an toàn.';
+F.docs=function(){return svg(K.boxes([['1 · Thông số máy',['công suất ĐO THỰC']],['2 · ĐIỂM ĐẶT',['+ chiều dài tiếp xúc']],['3 · BẢN ĐỒ O₃',['+ hiệu chuẩn máy đo']],['4 · Liên động',['+ checklist bốn pha']],['5 · Vật tư + lịch',['corona/đèn theo giờ']],['6 · Nhật ký mùi',['KPI thật của hợp đồng']]],2,10,96,[2]));};
+F.docs_cap='Sáu món gọn, hai món là an toàn thuần.';
+F.day=function(){return svg(K.cols([['HẰNG NGÀY','2 phút',['đèn trạng thái','O₃ MIỆNG XẢ','NGỬI: tanh nơi','không được có']],['HẰNG TUẦN','',['giờ corona/đèn','bẫy ẩm khí cấp','LỌC MỠ trước','điểm phun']],['HẰNG THÁNG','',['bản đồ O₃ rút','gọn','đánh giá mùi','soi checklist']]],0,['Thiết bị này không hỏng ồn ào — nó TRÔI:','đường xu hướng tuần là ngôn ngữ của nó'],'ba'));};
+F.day_cap='Nhẹ tay nhất về cơ bắp, nghiêm nhất về hai kim an toàn.';
+F.diag=function(){return svg(K.rows([['MÙI QUAY LẠI + máy chạy đủ %','đèn/corona già · tải tăng · mỡ ăn liều'],['MÙI QUAY LẠI + O₃ XẢ CAO','thiếu thời gian tiếp xúc · mùi đổi HỌ'],['TANH OZONE nơi không được có','xả gần gió tươi, roăng rò, phá dư mù, liều vặn'],['MÁY SẬP VẶT','khí cấp ẩm, phòng máy nóng, điện áp'],['SHOCK: “vào phòng cay mắt”','NGỪNG dùng phòng — rà checklist']],10,74,[2,4]));};
+F.diag_cap='Mọi án khép bằng cặp nhân chứng: SỐ ĐO + MŨI.';
+F.maint=function(){return svg(K.cols([['VÒNG NGẮN','tuần–tháng',['bẫy ẩm + sấy','lọc mỡ/bụi','đầu đo O₃ đời','1–2 năm']],['VÒNG GIỮA','quý–nửa năm',['HIỆU CHUẨN','máy đo O₃','thay corona','ở 70–80%']],['VÒNG NĂM','',['thử liên động','rà điểm đặt','bản đồ O₃','diễn lại shock']]],1,['Tổng kết năm: giờ chạy, liều, số phản ánh','mùi, số lần O₃ vượt tại xả (mục tiêu: 0)'],'ba'));};
+F.maint_cap='Ba vòng nhẹ nhàng, không được nhẹ dạ.';
+F.tox=function(){var s=T(10,26,'Bộ số phải thuộc (NIOSH/OSHA)','ta',null,15),Y=170,X0=40,X1=440;
+ s+=P('M'+X0+','+Y+' L'+X1+','+Y,'ln')+T(X1,Y+50,'nồng độ O₃ → (không theo tỷ lệ)','tm','end',11);
+ s+=P('M70,'+Y+' L70,'+(Y+12),'la')+T(70,Y+30,'0,02–0,05 ppm: mũi nhận ra','ta',null,13).replace('x="70"','x="60"');
+ s+=P('M170,'+(Y-60)+' L170,'+Y,'la')+T(170,Y-86,'0,1 ppm','ta','middle',14)+T(170,Y-68,'trung bình ca','tm','middle',12);
+ s+=P('M400,'+(Y-60)+' L400,'+Y,'lr')+T(400,Y-86,'5 ppm','tr','middle',14)+T(400,Y-68,'IDLH','tm','middle',12);
+ s+=K.note(240,64,['MŨI BÁO TRƯỚC CHUẨN — triệu chứng (ho, tức','ngực, cay mắt) là đã quá đáng'],'br',13);
+ s+=K.note(316,64,['Ba câu dán tường: đèn đỏ không vào · tanh nồng','báo số này · không ai tự vặn máy'],'ba',12);
+ return svg(s);};
+F.tox_cap='An toàn hệ ozone đo bằng người yếu nhất từng đi ngang nó.';
+F.elec=function(){return svg(K.rows([['ĐIỆN CAO ÁP','corona hàng nghìn volt — cắt nguồn + chờ xả tụ'],['VẬT LIỆU','inox 316/PTFE/EPDM/silicone — chuẩn an toàn'],['CHÁY','O₃ oxy hóa: xa kho dung môi, giẻ dầu'],['NHIỆT','thông gió phòng máy là mục thiết kế']],10,90,[0]));};
+F.elec_cap='Thiết bị càng nhỏ càng dễ bị coi thường.';
+F.market=function(){return svg(K.list([['MỘT · KHÔNG BÁN cấu hình người sống chung O₃','liên động người–máy tách nhau + máy đo'],['HAI · GIÁO DỤC BẰNG MÁY ĐO','đo máy cũ của khách, đo “máy ion” đối thủ'],['BA · TỪ CHỐI CÓ GIẢI THÍCH','“ozone 24/7 trong xưởng có người” → không']],'Ba cam kết của kỹ sư SVWS',[0])+K.note(262,64,['Thị trường bán tràn máy không đo, không liên','động, “chạy khi có người cũng được”'],'br',13));};
+F.market_cap='Thứ công ty bán trước cả thiết bị là SỰ THẬT CÓ SỐ LIỆU.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','Ozone khử mùi — oxy hóa "không dấu vết" cho pha khí':'intro','Vị trí chuỗi':'pos','Hóa học pha khí — nhanh chậm rõ ràng':'chem','Phối hợp UV 254/185 (mở đường KT-17)':'uv','Phá ozone dư':'dest','Thiết kế hệ ống gió (bếp/buồng rác)':'design','Chu trình phòng không người (shock treatment)':'shock','Ứng dụng "gọn" SVWS chào nhanh':'apps','Chọn trong "bộ tứ mùi" — chốt':'four','Lời thật với khách (và với thị trường)':'truth','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử':'run','Hồ sơ':'docs','Theo dõi':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Ozone là khí độc — nhắc như NT-19, áp cho đời thường':'tox','Điện và vật liệu':'elec','Trách nhiệm thị trường':'market'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k16=out;
+})();
+</script>
+<script>
+/* ===== SL2 — hình minh hoạ bài KT-17 UV Photolysis (chỉ dùng chữ/số có trong slide) ===== */
+(function(){
+if(typeof SL2G==='undefined'||typeof SL2K==='undefined')return;
+var G=SL2G,K=SL2K,T=G.T,TL=G.TL,R=G.R,P=G.P,C=G.C,A=G.A,AP=G.AP,N=G.N,svg=G.svg;
+/* buồng đèn: x,y,w,h, n đèn so le */
+function chamber(x,y,w,h,n){var s=R(x,y,w,h,'ln',6);for(var i=0;i<n;i++){var cx=x+20+i*((w-40)/(n-1)),cy=y+(i%2?h*0.65:h*0.35);s+=C(cx,cy,9,'fa')+C(cx,cy,15,'la');}return s;}
+var F={};
+F.title=function(){var s=R(10,150,70,50,'bx',4)+T(45,180,'lọc mỡ','tm','middle',11);
+ s+=chamber(110,120,170,110,5)+T(195,112,'BUỒNG ĐÈN — GIEO','ta','middle',13);
+ s+=P('M280,150 L440,150 M280,200 L440,200','ln')+T(360,140,'ống sau — GẶT','tm','middle',12);
+ s+=R(440,145,30,60,'bx',3)+T(470,232,'phá O₃ dư','tm','end',11);
+ s+=AP('M80,175 L108,175','ln','s2l')+AP('M300,175 L430,175','la','s2l');
+ s+=K.boxes([['MŨI 1',['quang phân','trực tiếp 254']],['MŨI 2',['185 nm','sinh OZONE']],['MŨI 3',['O₃ + 254 + ẩm','→ gốc •OH']]],3,270,84,[]);
+ s+=T(240,385,'Bài 95/95 — bài về SỰ TỈNH TÁO','ta','middle',14);
+ return svg(s);};
+F.title_cap='Ánh sáng làm dao mổ — nhưng phần lớn việc do ozone và •OH gánh.';
+F.intro=function(){var s=K.note(10,64,['Photon tử ngoại mang năng lượng cỡ liên kết hóa','học: phân tử nuốt photon đúng bước sóng là GÃY'],'ba',13);
+ s+=K.chain([['NC-24','UV nước'],['NT-44','UV nước thải'],['KT-17','UV ống gió']],2,86);
+ s+=K.note(144,90,['Quang phân TRỰC TIẾP trong vài giây chỉ gãy','được phân tử HẤP THỤ TỐT — số đó không','nhiều'],'br',13);
+ s+=K.note(244,90,['Sức mạnh thật nằm ở mũi GIÁN TIẾP: 185 nm sinh','OZONE, ozone + 254 + ẩm sinh •OH — tập bốn','của bộ phim ozone KT-16'],'ba',13);
+ s+=K.note(344,50,['Giáo trình trang bị không phải 95 thiết bị mà MỘT cách nghĩ'],'bx',12);
+ return svg(s);};
+F.intro_cap='UV Photolysis — công nghệ trẻ nhất, bị hiểu lầm nhiều nhất làng mùi.';
+F.pos=function(){return svg(K.chain([['Lọc mỡ/bụi','đèn sạch'],['Buồng UV','GIEO'],['Ống sau','GẶT'],['Phá O₃ dư','nếu gần người']],1,10)+K.note(110,64,['SÂN CHÍNH: tuyến NHỎ–VỪA (vài trăm tới ~20.000','m³/h), mùi hữu cơ nhẹ dễ oxy hóa'],'ba',13)+T(10,206,'KHÔNG PHẢI SÂN của nó','tr',null,14)+K.rows([['H₂S đậm','→ BTF KT-15'],['Lưu lượng khổng lồ','→ biofilter / tháp'],['VOC đậm cần DRE cam kết','→ KT-13/14'],['Phòng có người','→ cấm']],214,42,[3]));};
+F.pos_cap='Một thiết bị khiêm tốn, đặt đúng chỗ thì sáng.';
+F.spears=function(){return svg(K.rows([['MŨI 1 · QUANG PHÂN TRỰC TIẾP 254 nm','chỉ chất hấp thụ mạnh — mũi YẾU NHẤT'],['MŨI 2 · OZONE TỪ 185 nm','hóa học KT-16 — gánh phần lớn hiệu quả thật'],['MŨI 3 · GỐC •OH','mạnh nhất, đỏng đảnh nhất: cần ẨM, trộn đều']],10,76,[0])+K.note(266,100,['Câu tách vàng khỏi thau trong ba giây: “đèn anh','có vạch 185 không, bao nhiêu phần trăm','công suất?”'],'ba',13));};
+F.spears_cap='Ba “mũi giáo” trong một buồng đèn.';
+F.pco=function(){return svg(K.list([['MỘT · •OH sống TRÊN BỀ MẶT','cần diện tích lớn + vận tốc chậm'],['HAI · BẨN LÀ MÙ','mỡ, bụi; silicone đầu độc vĩnh viễn'],['BA · OXY HÓA DỞ DANG','ra aldehyde trung gian (formaldehyde…)']],'Ba giới hạn vật lý của PCO',[2])+K.note(262,90,['PCO: TiO₂ dưới đèn UV-A/254 → •OH NGAY TRÊN','BỀ MẶT, không sinh ozone đáng kể — nghe như','lời giải trọn vẹn'],'ba',13));};
+F.pco_cap='PCO — công nghệ THẬT với chỗ đứng thật: mùi nhẹ, tải thấp.';
+F.lamp=function(){return svg(K.rows([['LOẠI ĐÈN','LP 254 (±185) · amalgam gấp 2–3 · MP hiếm'],['ĐỜI ĐÈN 8.000–16.000 giờ','đèn GIÀ KHÔNG TẮT: UV-C rơi 30–40%'],['VỎ THẠCH ANH','màng mỡ vô hình = bức màn đen với photon'],['NHIỆT ĐỘ','gió lạnh làm đèn “lạnh lưng”'],['CẢM BIẾN UV','đèn già + ống bẩn hiện thành MỘT số']],10,70,[1]));};
+F.lamp_cap='Thay đèn theo GIỜ GHI SỔ, không theo mắt.';
+F.design=function(){return svg(K.list([['1 · HỒ SƠ','phổ mùi, RH (khô = mất •OH), mỡ/bụi'],['2 · CẤU HÌNH','254+185 · hoặc 254 + O₃ corona riêng'],['3 · LIỀU J/m²','1–2 giây, thiết kế ở 70% đời đèn'],['4 · ĐÈN VUÔNG GÓC dòng','so le phủ kín — không khoảng tối'],['5 · ỐNG SAU 1–2 s','+ phá dư nếu xả gần người'],['6 · CỬA RÚT ĐÈN','khay hứng ống vỡ, cảm biến + đếm giờ'],['7 · LIÊN ĐỘNG','mở cửa / dừng quạt = CẮT ĐÈN']],'Bảy bước buồng UV ống gió',[6]));};
+F.design_cap='Mọi thiết bị suy giảm đều thiết kế ở đáy chu kỳ.';
+F.pick=function(){var s=R(10,10,225,300,'ba',10)+T(22,36,'CHỌN — đủ BỐN','ta',null,15)+TL(22,66,['1 · mùi DỄ oxy hóa','','2 · lưu lượng nhỏ–vừa,','tuyến có chỗ lắp','','3 · vận hành TỐI GIẢN','','4 · kiểm soát được O₃','đầu ra'],null,null,13,22);
+ s+=R(245,10,225,300,'br',10)+T(257,36,'ĐỪNG — dính MỘT','tr',null,15)+TL(257,66,['1 · H₂S/mercaptan ĐẬM','2 · VOC cần DRE','cam kết','3 · lưu lượng lớn','liên tục','4 · đầy mỡ bụi, không','chịu lau lọc','5 · “lắp trong phòng','có người”'],null,null,13,22);
+ s+=K.note(322,70,['UV/ozone là NGƯỜI HOÀN THIỆN — đánh bóng','ppm cuối, đừng bắt làm trụ cột'],'ba',13);
+ return svg(s);};
+F.pick_cap='Bảng CHỌN / ĐỪNG nói thẳng.';
+F.apps=function(){return svg(K.rows([['MỘT · BẾP CÔNG NGHIỆP','lọc mỡ + UV-185: ống sạch dần — kiêm phòng cháy'],['HAI · PHÒNG RÁC – TẦNG HẦM','kênh gió thải riêng + liên động cửa'],['BA · THỰC PHẨM NHẸ','mùi hữu cơ nhẹ + UVGI bề mặt gió'],['BỐN · ĐÁNH BÓNG CUỐI CHUỖI','sau biofilter/tháp, gần khu nhạy cảm'],['NĂM · “HỒI SINH” HỆ CŨ','thay đèn, lau thạch anh, đo lại ozone']],10,64,[0])+K.note(370,40,['Tuyến NHỎ, mùi NHẸ, vận hành TỐI GIẢN + DỊCH VỤ'],'ba',12));};
+F.apps_cap='Bếp là thủ đô của công nghệ này.';
+F.sober=function(){return svg(K.list([['CÂU 1 · CƠ CHẾ GÌ, CHẤT NÀO, BAO NHIÊU GIÂY?','toàn tính từ = cờ đỏ'],['CÂU 2 · SỐ ĐO ĐÂU?','không mang máy đo = mang niềm tin'],['CÂU 3 · SẢN PHẨM PHỤ GÌ?','“hoàn toàn không có gì” = chưa đo bao giờ']],'Ba câu hỏi tỉnh táo',[0])+K.note(262,130,['Ba câu chính là 95 bài nén lại: CƠ CHẾ (theory),','SỐ ĐO (gia phong đo thật), SẢN PHẨM PHỤ','(KT-08). Quên hết 95 thiết bị vẫn là kỹ sư','tốt nếu giữ được ba câu hỏi'],'ba',13));};
+F.sober_cap='Bài học chốt giáo trình.';
+F.links=function(){return svg(K.hub('KT-17','Bài 95/95',[['NC-24 / NT-44',['môn đèn học dùng','lần thứ ba']],['KT-16',['corona hay 185 nm —','cùng một phân tử O₃']],['KT-11 / KT-14',['TiO₂ · V₂O₅ · Pt —','một bộ luật xúc tác']],['NT-01',['song chắn rác ↔','photon: khép vòng']]],'bốn kim: giờ đèn · cảm biến UV · O₃ xả · Δp lọc'));};
+F.links_cap='Lễ khép vòng giáo trình — chín điều gia phong nằm trong mọi thiết bị.';
+F.pre=function(){return svg(K.rows([['LẮP ĐÈN','găng mới, soi nứt thạch anh; SỔ GIỜ = 0'],['BUỒNG','lọc đúng chiều; ống sau đủ dài; phá dư'],['AN TOÀN — ký từng dòng','công tắc cửa CẮT ĐÈN; kính chặn UV-C có chứng chỉ'],['ĐO','cảm biến UV có số nền; máy đo O₃ sẵn sàng']],10,72,[2],true)+K.note(328,64,['KHÔNG nhìn khe hở bằng mắt trần — giác mạc','không đau lúc bỏng, hóa đơn đến sau sáu tiếng'],'br',13));};
+F.pre_cap='Gọn, và vẫn đủ lễ như bài đầu tiên.';
+F.run=function(){return svg(K.list([['PHÉP 1 · HIỆU QUẢ MÙI','mũi-người-ngoài + chất chỉ thị, kèm RH'],['PHÉP 2 · BẢN ĐỒ OZONE','dưới 0,1 ppm nơi có người — tin số đo'],['PHÉP 3 · SỐ NỀN','cảm biến UV = 100%; dòng điện từng nhánh'],['LIÊN ĐỘNG có tải','mở cửa — đèn sập; dừng quạt — đèn sập'],['72 GIỜ + HUẤN LUYỆN','sổ đèn, không nhìn tia, tanh ozone gọi ai']],'Bộ ba phép đo — gộp lần cuối',[1]));};
+F.run_cap='Bàn giao tri thức luôn là món cuối của lễ nghiệm thu.';
+F.docs=function(){return svg(K.boxes([['1 · SỔ ĐÈN',['mã 254 / 254+185,','giờ, mốc 8.000–16.000']],['2 · Số nền',['cảm biến UV +','dòng điện nhánh']],['3 · BẢN ĐỒ O₃',['đo lại theo quý,','máy đo có giấy']],['4 · Giấy an toàn',['liên động, kính','chặn UV, biển']],['5 · Lịch LAU + THAY',['quy trình lau','ép nhựa cửa buồng']],['6 · Sổ serial',['+ nhật ký phản','ánh mùi']]],2,10,110,[0]));};
+F.docs_cap='Sáu món — không món nào mới, đều là di sản các bài trước.';
+F.day=function(){return svg(K.cols([['HẰNG NGÀY','1 phút',['dàn đèn sáng đủ','cảm biến UV so','nền — đọc TREND']],['HẰNG TUẦN','',['NGỬI hai đầu:','mùi đích + tanh','O₃; lọc mỡ']],['HẰNG THÁNG','',['cộng GIỜ ĐÈN','đo O₃ xả','soi bóng thâm']]],0,['Ô dán cửa buồng: “NGÀY LAU ỐNG GẦN NHẤT ___ /','NGÀY THAY ĐÈN KẾ TIẾP ___” — đồng hồ giấy'],'ba'));};
+F.day_cap='Nhẹ nhất giáo trình — kỷ luật nằm trọn ở ĐỀU.';
+F.diag=function(){return svg(K.rows([['MÙI XUYÊN TĂNG DẦN ĐỀU','ống bẩn (lau) → đèn quá giờ → tải / RH tụt'],['MÙI XUYÊN ĐỘT NGỘT','nhánh đèn chết, lọc mỡ thủng, ai tăng quạt'],['TANH OZONE nơi không được có','bảng KT-16 + LẮP NHẦM đèn 185'],['CẢM BIẾN ĐẸP mà mùi vẫn xuyên','khám đồng hồ trước khám máy']],10,84,[2]));};
+F.diag_cap='Bệnh quanh bốn chữ ĐÈN – ỐNG – GIÓ – OZONE.';
+F.maint=function(){return svg(K.cols([['LAU','theo độ mỡ',['dừng quạt, chờ','nguội, rút dàn','hồi 20–30%','công suất quang']],['THAY','theo sổ giờ',['CẢ DÀN một lần','ballast theo tuổi','cảm biến UV','phá dư, lọc mỡ']],['LỄ NĂM','',['thử liên động','bản đồ O₃','tổng kết 4 số','bóng thải riêng']]],0,['Một bóng đèn 40 W cũng đi đúng cửa —','gia phong không đo bằng kích thước'],'ba'));};
+F.maint_cap='Hai dòng chính và một lễ nhỏ.';
+F.hz=function(){return svg(K.boxes([['HỒ SƠ 1 · TIA UV-C',['254 nm bỏng giác mạc:','KHÔNG đau lúc nhìn,','6–12 tiếng sau mới','đau; tia LỌT KHE']],['HỒ SƠ 2 · OZONE',['hệ 185 nm sinh khí độc:','nguyên bộ KT-16,','0,1 ppm, máy đo,','phá dư']]],2,10,150,[0])+K.note(172,64,['Checklist mở buồng: tắt đèn — dừng chờ thông','gió — mở — đo nếu nghi'],'ba',13)+K.rows([['THỦY NGÂN trong bóng','bóng vỡ: găng, thu gom kín, không hút bụi thường'],['ĐIỆN ballast · TUYẾN GIÓ','LOTO quạt khi rút dàn đèn']],248,64,[0]));};
+F.hz_cap='Không có mối nguy nào mới — chỉ có kỷ luật cũ phải giữ nguyên độ sắc.';
+F.hand=function(){return svg(K.boxes([['GÓI THIẾT BỊ',['máy chạy đúng số','nghiệm thu']],['GÓI HỒ SƠ',['vân tay gốc, serial,','biên bản liên động']],['GÓI CON NGƯỜI',['huấn luyện người','vận hành thật']],['GÓI SỰ THẬT',['giới hạn nói thành','lời trước khi ký']]],2,10,96,[3])+K.note(222,170,['THIẾT BỊ TỐT LÀM RA NƯỚC SẠCH, KHÍ SẠCH;','NGƯỜI KỸ SƯ TỬ TẾ LÀM RA NIỀM TIN —','và niềm tin là thứ duy nhất trong nghề này','không có công nghệ thay thế'],'ba',14));};
+F.hand_cap='Gói SỰ THẬT là gói duy nhất không mua được bằng tiền.';
+function f(k){return {svg:F[k](),cap:F[k+'_cap']||''};}
+var M={'__title':'title','UV Photolysis — ánh sáng "bẻ gãy" phân tử mùi':'intro','Vị trí chuỗi':'pos','Ba "mũi giáo" trong một buồng đèn':'spears','PCO — TiO₂ quang xúc tác':'pco','Đèn — trái tim thật':'lamp','Thiết kế buồng UV ống gió':'design','Khi nào chọn UV, khi nào đừng':'pick','Ứng dụng':'apps','Tỉnh táo thị trường — bài học chốt giáo trình':'sober','Liên kết bài học':'links','Trước khi chạy':'pre','Chạy thử':'run','Hồ sơ':'docs','Theo dõi':'day','Chẩn đoán sự cố':'diag','Bảo trì':'maint','Gộp hai mối nguy quen':'hz','Bàn giao có trách nhiệm':'hand'};
+var out={};for(var k in M)(function(k){Object.defineProperty(out,k,{enumerable:true,get:function(){return f(M[k]);}});})(k);
+SL2_ILL.k17=out;
+})();
+</script>
 </body>
 </html>
